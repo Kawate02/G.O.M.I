@@ -10,7 +10,7 @@
 - `build/` はコミットしない。外部ライブラリは CMake の FetchContent で取り、リポジトリに入れるのは生成済みの glad だけ
 - エディタの動作確認で保存を試す時は見本のプロジェクトのコピーを `--project` で渡す(コピーは `%TEMP%` や `AppData\Local` の下に置かない)
 
-## 必要な時に読むノート(`D:/claude/knowledge/notes/`)
+## 必要な時に読むノート(`G:/マイドライブ/knowledge/notes/`)
 
 | こんな時 | 読むノート |
 |---|---|
