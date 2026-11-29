@@ -1,5 +1,3 @@
-CLAUDE.mdに追記・修正する時の基準は `D:/claude/knowledge/notes/CLAUDE.mdに書く基準.md`。
-
 # G.O.M.I
 
 ユーザーの過去作の、C++製のECSゲームエンジン(`GomiEngine/`)とImGuiのエディタ(`Editor/`)。OpenGL 4.5(GLFW)・miniaudio・CMake。`portfolio/` はポートフォリオ用のページ。使い方・仕様は下の表の仕様ノート(`kb.py -p G.O.M.I -k 参照 仕様` で一覧)。
