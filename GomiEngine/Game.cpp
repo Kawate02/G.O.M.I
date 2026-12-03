@@ -127,6 +127,13 @@ int Game::run()
 			replayCheck->checkpoint(totalFrames, state, [&](const std::string& path) { return drawer->captureScreen(path); });
 		}
 		drawer->present();
+		//--replay-hold: 最初の画面を出したまま止めて待つ。窓のメッセージだけ回し、更新も時間も進めない(録画の道具が窓を見つける間)
+		if (totalFrames == 1 && replayPlayer && debug.replayHold > 0)
+		{
+			auto holdEnd = clock::now() + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(debug.replayHold));
+			while (clock::now() < holdEnd && window->processMessage()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			lastTime = nextFrame = clock::now();
+		}
 		audioPlayer.play(*audioBackend, audioQueue); //音声処理
 
 		if (nowTime - fpsTimer >= std::chrono::seconds(1))

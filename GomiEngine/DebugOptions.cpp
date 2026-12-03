@@ -76,6 +76,12 @@ std::optional<std::string> DebugOptions::parse(const std::vector<std::string>& a
 		else if (opt == "--record") recordPath = value;
 		else if (opt == "--replay") replayPath = value;
 		else if (opt == "--replay-out") replayOut = value;
+		else if (opt == "--replay-hold")
+		{
+			try { size_t used = 0; replayHold = std::stof(value, &used); if (used != value.size()) return "bad --replay-hold: " + value; }
+			catch (...) { return "bad --replay-hold: " + value; }
+			if (!(replayHold >= 0) || replayHold > 600) return "bad --replay-hold: " + value;
+		}
 		else if (opt == "--seed")
 		{
 			try { size_t used = 0; unsigned long long v = std::stoull(value, &used); if (used != value.size() || value[0] == '-' || v > 0xFFFFFFFFull) return "bad --seed: " + value; seed = static_cast<uint32_t>(v); hasSeed = true; }
@@ -143,6 +149,7 @@ std::optional<std::string> DebugOptions::parse(const std::vector<std::string>& a
 	}
 	if (!recordPath.empty() && !replayPath.empty()) return "--record and --replay cannot be used together";
 	if (replayUpdate && replayPath.empty()) return "--replay-update needs --replay";
+	if (replayHold > 0 && replayPath.empty()) return "--replay-hold needs --replay";
 	return std::nullopt;
 }
 

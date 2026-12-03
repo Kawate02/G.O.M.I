@@ -13,6 +13,20 @@ int main()
 {
 	namespace fs = std::filesystem;
 
+	// --replay-hold: 秒数の読み取り。--replay が無い・負・数でないものは断る
+	{
+		DebugOptions d;
+		CHECK(!d.parse(std::vector<std::string>{ "g", "--replay", "r.json", "--replay-hold", "2" }) && d.replayHold == 2.0f);
+		DebugOptions half;
+		CHECK(!half.parse(std::vector<std::string>{ "g", "--replay", "r.json", "--replay-hold", "0.5" }) && half.replayHold == 0.5f);
+		DebugOptions noReplay;
+		CHECK(noReplay.parse(std::vector<std::string>{ "g", "--replay-hold", "2" }).has_value());
+		DebugOptions neg;
+		CHECK(neg.parse(std::vector<std::string>{ "g", "--replay", "r.json", "--replay-hold", "-1" }).has_value());
+		DebugOptions bad;
+		CHECK(bad.parse(std::vector<std::string>{ "g", "--replay", "r.json", "--replay-hold", "2s" }).has_value());
+	}
+
 	// --seed: 引数の読み取りと、起動時の種
 	{
 		DebugOptions d;

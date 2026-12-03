@@ -25,6 +25,7 @@
 ///   --replay <path>                記録を流し、確認点で画面と状態を基準(記録と同じ名前のフォルダ)と比べる。違えば終了コード 1
 ///                                  シーン・Δt・乱数の種・終わるフレームは記録のものを使う
 ///   --replay-update                --replay で比べずに、基準を今回の画面と状態で書き直す
+///   --replay-hold <秒>             --replay で最初の画面を出したまま、この秒数だけ止めて待ってから流す(画面を録る道具が窓を見つける間。結果は変わらない)
 ///   --replay-out <フォルダ>        比べた結果(今回の画面・状態・差分の画像)の置き場。省略時は一時フォルダの gomi-replay/<記録名>
 ///   --seed <N>                     普段のプレイ(--replay・--record の無い起動)の Random の種を N にする。無ければ起動した時刻から取る
 ///   --no-wait                      フレームの間を待たずに流す(テストを速く回す)
@@ -73,6 +74,7 @@ public:
 	std::string replayPath;
 	std::string replayOut;
 	bool replayUpdate = false;
+	float replayHold = 0.0f; //--replay-hold の秒数
 	bool hasSeed = false;
 	uint32_t seed = 0; //--seed の値(hasSeed の時だけ)
 	bool noWait = false;
