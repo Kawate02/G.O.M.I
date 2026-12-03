@@ -27,6 +27,7 @@ private:
 	std::unique_ptr<World> currentWorld;
 	Json project;
 	AssetID path;          //空なら未保存の新しいシーン
+	std::function<int(const std::vector<std::string>&, std::string&)> processRunner; //空なら ffmpeg を本物で呼ぶ
 	bool dirty = false;
 	bool playing = false;
 	bool paused = false;
@@ -261,6 +262,17 @@ public:
 	/// 連番の画像からクリップの JSON を作る(images/walk_ の後に 00, 01, … と続く .png を拾う。1枚も無ければ false)
 	/// </summary>
 	bool createSequenceClip(const AssetID& id, const std::string& imagePrefix, float fps, std::string& error);
+	/// <summary>
+	/// 外のプログラム(ffmpeg)を引数つきで呼ぶ関数。戻り値は終了コード、起動できなければ -1(error に理由)。テストでは偽物に差し替える
+	/// </summary>
+	using ProcessRunner = std::function<int(const std::vector<std::string>& args, std::string& error)>;
+	void setProcessRunner(ProcessRunner runner) { processRunner = std::move(runner); }
+	/// <summary>
+	/// 動画(mp4 など。ファイルの場所)を ffmpeg で連番の png にして images/&lt;name&gt;/ に置き、animations/&lt;name&gt;.json を作る。
+	/// fps は 1 秒あたりに取るコマ数(クリップの fps も同じ)。startSec・endSec は切り出す範囲(endSec が 0 以下なら最後まで)。
+	/// ffmpeg は環境変数 GOMI_FFMPEG のパス、無ければ PATH の ffmpeg。見つからない・失敗したら false(error に理由、画像は残さない)
+	/// </summary>
+	bool importVideo(const std::string& videoFile, const std::string& name, float fps, float startSec, float endSec, std::string& error);
 
 	// ---- System の並び
 	std::vector<std::string> systems();

@@ -5,6 +5,7 @@
 #include "SystemRegistry.h"
 #include "ResourceRegistry.h"
 #include "AnimationClip.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -458,6 +459,49 @@ int main()
 		CHECK(!editor.createSequenceClip(seqId, "images/nothing_", 8, error));
 		std::filesystem::remove(db.getRoot() / "animations/_editor_test_sheet.json");
 		std::filesystem::remove(db.getRoot() / "animations/_editor_test_seq.json");
+		AnimationClip::clearCache();
+	}
+
+	// ---- 動画を連番にする(ffmpeg は偽物。引数を記録して png を作るふり)
+	{
+		std::string error;
+		const std::filesystem::path video = db.getRoot() / "_editor_test_video.mp4";
+		{ std::ofstream(video) << "x"; }
+		std::vector<std::string> seen;
+		int fakeCode = 0;
+		editor.setProcessRunner([&](const std::vector<std::string>& args, std::string&) {
+			seen = args;
+			if (fakeCode == 0)
+				for (int i = 1; i <= 3; i++)
+				{
+					char buf[64];
+					snprintf(buf, sizeof(buf), "_editor_test_vid_%05d.png", i);
+					std::filesystem::copy_file(db.getRoot() / "images/bot_jump_00.png", db.getRoot() / "images/_editor_test_vid" / buf, std::filesystem::copy_options::overwrite_existing);
+				}
+			return fakeCode;
+		});
+		std::filesystem::create_directories(db.getRoot() / "images/_editor_test_vid");
+		auto has = [&](const std::string& s) { return std::find(seen.begin(), seen.end(), s) != seen.end(); };
+		CHECK(editor.importVideo(video.string(), "_editor_test_vid", 6, 1, 3, error));
+		CHECK(has("-ss") && has("-t") && has("fps=6.000000"));
+		Json clip = db.readJson("animations/_editor_test_vid.json");
+		CHECK(clip["frames"].size() == 3 && clip["frames"][0] == "images/_editor_test_vid/_editor_test_vid_00001.png" && clip["fps"] == 6);
+		CHECK(AnimationClip::load("animations/_editor_test_vid.json") && AnimationClip::load("animations/_editor_test_vid.json")->frames.size() == 3);
+		// 失敗: ffmpeg が無い(-1)・失敗(1)・引数が不正・動画が無い。画像は残さない
+		fakeCode = -1;
+		CHECK(!editor.importVideo(video.string(), "_editor_test_vid2", 6, 0, 0, error) && error.find("ffmpeg") != std::string::npos);
+		CHECK(!std::filesystem::exists(db.getRoot() / "images/_editor_test_vid2") && !db.exists("animations/_editor_test_vid2.json"));
+		fakeCode = 1;
+		CHECK(!editor.importVideo(video.string(), "_editor_test_vid2", 6, 0, 0, error));
+		CHECK(!std::filesystem::exists(db.getRoot() / "images/_editor_test_vid2"));
+		CHECK(!editor.importVideo(video.string(), "a/b", 6, 0, 0, error));
+		CHECK(!editor.importVideo(video.string(), "x", 0, 0, 0, error));
+		CHECK(!editor.importVideo(video.string(), "x", 6, 3, 2, error));
+		CHECK(!editor.importVideo((db.getRoot() / "nothing.mp4").string(), "x", 6, 0, 0, error));
+		editor.setProcessRunner(nullptr);
+		std::filesystem::remove(video);
+		std::filesystem::remove_all(db.getRoot() / "images/_editor_test_vid");
+		std::filesystem::remove(db.getRoot() / "animations/_editor_test_vid.json");
 		AnimationClip::clearCache();
 	}
 

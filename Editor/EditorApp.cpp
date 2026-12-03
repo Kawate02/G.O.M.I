@@ -2952,6 +2952,31 @@ void EditorApp::registerCommands()
 			}
 			log("クリップを作れませんでした: " + error, LogLevel::Error);
 		}).argName = "animations/X.json images/walk_ fps";
+		add("clip.importVideo", "クリップを作る: 動画から連番に変える(ffmpeg が要る)", "", 0, stopped, [this, words](const std::string& a) {
+			auto w = words(a);
+			if (w.size() < 3 || w.size() > 5)
+			{
+				log("使い方: 動画のファイル 名前 fps [開始秒] [終わり秒]", LogLevel::Error);
+				return;
+			}
+			std::string error;
+			try
+			{
+				float start = w.size() > 3 ? std::stof(w[3]) : 0, end = w.size() > 4 ? std::stof(w[4]) : 0;
+				if (editor->importVideo(w[0], w[1], std::stof(w[2]), start, end, error))
+				{
+					log("動画を連番にしました: images/" + w[1] + "/ と animations/" + w[1] + ".json");
+					refreshAssets(true);
+					clipView = "animations/" + w[1] + ".json";
+					return;
+				}
+			}
+			catch (const std::exception& ex)
+			{
+				error = ex.what();
+			}
+			log("動画を連番にできませんでした: " + error, LogLevel::Error);
+		}).argName = "動画のファイル(空白なし) 名前 fps [開始秒] [終わり秒]";
 		{
 			auto& c = add("clip.view", "クリップを開いてシートの切り方を見る", "", 0, nullptr, [this](const std::string& a) { clipView = a; });
 			c.choices = [this] { return assetsIn("animations", { ".json" }); };

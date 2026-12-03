@@ -7,8 +7,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace
 {
@@ -1171,4 +1179,106 @@ bool SceneEditor::createSequenceClip(const AssetID& id, const std::string& image
 	for (auto& n : names) frames.push_back(folder.empty() ? n : folder + "/" + n);
 	Json json = { { "frames", frames }, { "fps", fps }, { "loop", true } };
 	return writeClip(id, json, error);
+}
+
+namespace
+{
+	/// ffmpeg など外のプログラムを窓を出さずに呼んで終わるのを待つ(Windows)。args[0] は実行ファイル
+	int runProcess(const std::vector<std::string>& args, std::string& error)
+	{
+#ifdef _WIN32
+		auto wide = [](const std::string& s) {
+			int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+			std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+			if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), n);
+			return w;
+		};
+		std::wstring cmd;
+		for (auto& a : args)
+		{
+			if (!cmd.empty()) cmd += L' ';
+			cmd += L'"' + wide(a) + L'"'; //引数に引用符は入らない前提(パスと数値だけ)
+		}
+		STARTUPINFOW si{};
+		si.cb = sizeof(si);
+		PROCESS_INFORMATION pi{};
+		if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+		{
+			error = "cannot start " + args[0];
+			return -1;
+		}
+		WaitForSingleObject(pi.hProcess, INFINITE);
+		DWORD code = 1;
+		GetExitCodeProcess(pi.hProcess, &code);
+		CloseHandle(pi.hProcess);
+		CloseHandle(pi.hThread);
+		return static_cast<int>(code);
+#else
+		error = "running ffmpeg is only supported on Windows";
+		return -1;
+#endif
+	}
+}
+
+bool SceneEditor::importVideo(const std::string& videoFile, const std::string& name, float fps, float startSec, float endSec, std::string& error)
+{
+	namespace fs = std::filesystem;
+	auto& db = AssetDatabase::getInstance();
+	if (name.empty() || name.find_first_of("/\\: .\"") != std::string::npos)
+	{
+		error = "name must be a plain file name (letters, digits, _ and -)";
+		return false;
+	}
+	if (fps <= 0 || startSec < 0 || (endSec > 0 && endSec <= startSec))
+	{
+		error = "need fps > 0, start >= 0 and end > start (or end 0 for the whole video)";
+		return false;
+	}
+	fs::path video{ std::u8string(videoFile.begin(), videoFile.end()) };
+	if (!fs::is_regular_file(video))
+	{
+		error = "video file not found: " + videoFile;
+		return false;
+	}
+	const std::string folder = "images/" + name, prefix = folder + "/" + name + "_", clipId = "animations/" + name + ".json";
+	fs::path outDir = db.getRoot() / "images" / name;
+	auto utf8 = [](const fs::path& p) { auto u = p.u8string(); return std::string(u.begin(), u.end()); };
+	//前に取り込んだ同じ名前の連番が残ると混ざるので、この形の png だけ消す(自分が作ったものだけ)
+	std::error_code ec;
+	if (fs::is_directory(outDir, ec))
+		for (auto& entry : fs::directory_iterator(outDir, ec))
+		{
+			std::string n = utf8(entry.path().filename());
+			if (entry.path().extension() == ".png" && n.rfind(name + "_", 0) == 0) fs::remove(entry.path(), ec);
+		}
+	fs::create_directories(outDir, ec);
+
+	std::vector<std::string> args;
+	const char* env = std::getenv("GOMI_FFMPEG");
+	args.push_back(env && *env ? env : "ffmpeg");
+	args.insert(args.end(), { "-y", "-loglevel", "error" });
+	if (startSec > 0) args.insert(args.end(), { "-ss", std::to_string(startSec) });
+	if (endSec > 0) args.insert(args.end(), { "-t", std::to_string(endSec - startSec) });
+	args.insert(args.end(), { "-i", utf8(video), "-vf", "fps=" + std::to_string(fps), "-an", utf8(outDir / (name + "_%05d.png")) });
+	std::string runError;
+	int code = processRunner ? processRunner(args, runError) : runProcess(args, runError);
+
+	auto cleanup = [&] {
+		for (auto& entry : fs::directory_iterator(outDir, ec))
+			if (entry.path().extension() == ".png" && utf8(entry.path().filename()).rfind(name + "_", 0) == 0) fs::remove(entry.path(), ec);
+		fs::remove(outDir, ec); //空の時だけ消える
+	};
+	if (code != 0)
+	{
+		cleanup();
+		error = code < 0 ? "ffmpeg was not found or could not start (install ffmpeg and add it to PATH, or set GOMI_FFMPEG to its path)" + (runError.empty() ? std::string() : ": " + runError)
+		                 : "ffmpeg failed (exit code " + std::to_string(code) + ")";
+		return false;
+	}
+	if (!createSequenceClip(clipId, prefix, fps, error))
+	{
+		cleanup();
+		return false;
+	}
+	return true;
 }
