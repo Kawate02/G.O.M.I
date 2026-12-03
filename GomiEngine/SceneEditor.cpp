@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -1229,7 +1230,7 @@ bool SceneEditor::importVideo(const std::string& videoFile, const std::string& n
 		error = "name must be a plain file name (letters, digits, _ and -)";
 		return false;
 	}
-	if (fps <= 0 || startSec < 0 || (endSec > 0 && endSec <= startSec))
+	if (!(fps > 0) || startSec < 0 || (endSec > 0 && endSec <= startSec))
 	{
 		error = "need fps > 0, start >= 0 and end > start (or end 0 for the whole video)";
 		return false;
@@ -1243,14 +1244,20 @@ bool SceneEditor::importVideo(const std::string& videoFile, const std::string& n
 	const std::string folder = "images/" + name, prefix = folder + "/" + name + "_", clipId = "animations/" + name + ".json";
 	fs::path outDir = db.getRoot() / "images" / name;
 	auto utf8 = [](const fs::path& p) { auto u = p.u8string(); return std::string(u.begin(), u.end()); };
-	//前に取り込んだ同じ名前の連番が残ると混ざるので、この形の png だけ消す(自分が作ったものだけ)
+	//手で作った・前に取り込んだ物を壊さないよう、同じ名前の連番かクリップが既にあれば断る(消して作り直したければ先に自分で消す)
 	std::error_code ec;
+	if (db.exists(clipId))
+	{
+		error = clipId + " already exists (choose another name or delete it first)";
+		return false;
+	}
 	if (fs::is_directory(outDir, ec))
 		for (auto& entry : fs::directory_iterator(outDir, ec))
-		{
-			std::string n = utf8(entry.path().filename());
-			if (entry.path().extension() == ".png" && n.rfind(name + "_", 0) == 0) fs::remove(entry.path(), ec);
-		}
+			if (entry.path().extension() == ".png" && utf8(entry.path().filename()).rfind(name + "_", 0) == 0)
+			{
+				error = "images/" + name + "/ already has " + name + "_*.png (choose another name or delete them first)";
+				return false;
+			}
 	fs::create_directories(outDir, ec);
 
 	std::vector<std::string> args;
@@ -1271,7 +1278,7 @@ bool SceneEditor::importVideo(const std::string& videoFile, const std::string& n
 	if (code != 0)
 	{
 		cleanup();
-		error = code < 0 ? "ffmpeg was not found or could not start (install ffmpeg and add it to PATH, or set GOMI_FFMPEG to its path)" + (runError.empty() ? std::string() : ": " + runError)
+		error = (code < 0 && !runError.empty()) ? "ffmpeg was not found or could not start (install ffmpeg and add it to PATH, or set GOMI_FFMPEG to its path): " + runError
 		                 : "ffmpeg failed (exit code " + std::to_string(code) + ")";
 		return false;
 	}

@@ -488,6 +488,8 @@ int main()
 		CHECK(clip["frames"].size() == 3 && clip["frames"][0] == "images/_editor_test_vid/_editor_test_vid_00001.png" && clip["fps"] == 6);
 		CHECK(AnimationClip::load("animations/_editor_test_vid.json") && AnimationClip::load("animations/_editor_test_vid.json")->frames.size() == 3);
 		// 失敗: ffmpeg が無い(-1)・失敗(1)・引数が不正・動画が無い。画像は残さない
+		CHECK(!editor.importVideo(video.string(), "_editor_test_vid", 6, 0, 0, error) && error.find("already exists") != std::string::npos); // 同じ名前は断る
+		CHECK(!editor.importVideo(video.string(), "a%d", 6, 0, 0, error));
 		fakeCode = -1;
 		CHECK(!editor.importVideo(video.string(), "_editor_test_vid2", 6, 0, 0, error) && error.find("ffmpeg") != std::string::npos);
 		CHECK(!std::filesystem::exists(db.getRoot() / "images/_editor_test_vid2") && !db.exists("animations/_editor_test_vid2.json"));
