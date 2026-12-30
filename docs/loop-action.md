@@ -1,0 +1,273 @@
+# ループアクション向けのエンジン機能
+
+2D横スクロールのループアクション(1画面のボス戦を、死んでもう一周できる所から)を G.O.M.I で作るために足す機能の形。段階1の3機能(固定ステップ・モーション・Resource の個別リセットとセーブ)を書く。段階2・3は試作の後に形の案と境目を足す。
+
+- この文書は設計で、まだ実装していない(0.2.2 には入っていない)。実装は段階ごとに進め、入った版でこの行を直す
+- 何が既にあり何が足りないかの調査は、知見DBの「G.O.M.Iで2D横スクロールのループアクションを作る時に既にあるものと足りないもの」
+
+## 共通の決まり
+
+1. エンジンは時間を進めて知らせるだけ。無敵・受け流し・周回のような意味は `game/` に書き、エンジンのコードにその言葉を入れない
+2. JSON に条件や分岐を書かない(区間の数字と名前だけ)
+3. フレーム番号は整数で Component に持つ。Entity を指す状態(当て済みの相手)だけは、`CollisionSystem` と同じく System の `runState`(保存した順の番号)に持つ。Component に Entity を持つと、保存し直した時に番号が変わるため
+4. 3つとも足すだけの機能にする。使わないシーンの動きと、既存の再現テストの基準は変えない
+5. 記録・再生の間は本物のセーブを読み書きしない
+
+## 段階1-1 固定ステップ
+
+通常プレイも World を 1/60 秒ずつ進める。実測では負荷なしでも 3〜6% のフレームで Δt が 5% より外れ、移動(秒)とモーション(フレーム)の進みがずれるため。
+
+### 形
+
+- World に渡す Δt は常に `1.0f / TARGET_FPS`(1/60 秒)。実測の Δt は World に渡さない
+- **1表示につき1歩が基本**。実測の時間を貯めて割る作りにはしない(15.5ms の表示で0歩・次で2歩になり、今は無いカクつきが出るため)
+- 遅れは「実測の経過 − 1/60 秒」を足して貯める(早い表示は引く。0 より下にはしない)。貯めた遅れが1歩ぶん(1/60 秒)以上になった表示だけ、余分に歩いて返す
+- 余分に歩くのは1表示につき `MAX_CATCHUP_STEPS`(初めの値 3)まで。それでも残る遅れは捨てる(早送りにしない)
+- シーンが変わった表示と、起動して最初の表示は、貯めた遅れを 0 に戻す(読み込みで止まった分は追いつかない)
+- 記録(`--record`)・再生(`--replay`)・`--fixed-dt`・`--no-wait` の時は今と同じで、1表示=1歩。追いつかない。だから記録の形(`frame` は歩の番号)も既存の基準も変わらない
+
+### 入力・記録・描画との関係
+
+- 記録・再生・`debug.apply`・`--save-scene` のフレーム番号は「World の歩の番号」。今は1表示=1歩なので番号は同じ
+- 同じ表示の2歩目以降は、押した瞬間・離した瞬間・マウスの動き・ホイールを消してから渡す(`deltakey = key`、`deltaPosition = 0`、`deltaWheel = 0`)。押しっぱなしは届く。押した瞬間が2回届かないようにするため
+- 描画の命令は歩ごとに積まれるので、余分に歩く前に `renderQueue.clear()` で捨て、最後の歩の分だけ描く。音の命令は捨てない
+- スクリーンショットと確認点は表示の最後の歩の番号で取る(記録・再生では1歩なので今と同じ)
+
+### 関数の入口
+
+```cpp
+// GomiEngine/FixedStep.h(窓なしで試せる。Game とエディタの両方が使う)
+class FixedStepClock
+{
+public:
+	explicit FixedStepClock(double step = 1.0 / TARGET_FPS, int maxCatchUp = MAX_CATCHUP_STEPS);
+	/// 前の表示からの実測の秒を渡し、この表示で World を進める回数(1 〜 1 + maxCatchUp)を返す
+	int advance(double elapsedSeconds);
+	/// 貯めた遅れを捨てる(シーンの切り替え・止めて待った後)
+	void reset();
+};
+
+// GomiEngine/InputState.h
+/// 同じ表示の2歩目以降に渡す入力にする(押した瞬間・離した瞬間・マウスの動きを消す)
+void InputState::carryToNextStep();
+```
+
+### 触るファイル
+
+- 足す: `GomiEngine/FixedStep.h`・`FixedStep.cpp`、`tests/FixedStepTest.cpp`
+- 変える: `GomiEngine/Game.cpp`(`run` のループ)、`GomiEngine/InputState.h`、`GomiEngine/Const.h`(`MAX_CATCHUP_STEPS` を足し、`Game.h` にある `TARGET_FPS` をここへ移す)、`Editor/EditorApp.cpp`(再生中の歩数を同じ時計で決める。「Δt を 1/60 秒に固定」は「追いつかない」の意味になる)、`CMakeLists.txt`
+
+### やらないこと
+
+- 描画の補間(歩と歩の間の位置を混ぜる)。表示は60に合わせているので要らない
+- 60 以外の歩幅、ゲームごとの歩幅の設定
+- 記録・再生の間の追いつき
+
+### 検証要項
+
+- 検証: `advance(1/60)` を続ける → 毎回 1
+- 検証: `advance(0.0155)` の次に `advance(0.0178)` → どちらも 1(揺れを歩数に写さない)
+- 検証: 1回の表示に 1/30 秒かかる → World は2回進み、押した瞬間の入力は1回だけ届く
+- 検証: 1秒止まる → その表示は 1 + `MAX_CATCHUP_STEPS` 回で止まり、次の表示は 1 回(早送りにならない)
+- 検証: シーンを切り替えた表示 → 読み込みに 150ms かかっても次の表示は 1 回
+- 検証: `tools/verify.sh` が基準の更新なしで通る
+
+## 段階1-2 モーション
+
+技1つぶんの「全体のフレーム数・絵・区間」を JSON に書き、エンジンがフレームを進めて区間の出入りと当たりを知らせる。自機もボスも同じ形。
+
+### データ形式: `assets/motions/<名前>.json`
+
+```json
+{
+  "frames": 32,
+  "clip": "slash",
+  "windows": [
+    { "name": "hit", "from": 8, "to": 11, "box": [40, 8, 72, 24], "tag": "PLAYER_ATTACK" },
+    { "name": "cancel", "from": 22, "to": 32 }
+  ]
+}
+```
+
+| 項目 | 意味 |
+|---|---|
+| `frames` | 全体のフレーム数(1 以上の整数)。フレームは 1 から `frames` まで |
+| `clip` | 任意。その Entity の `SpriteAnimation.clips` の名前。省略すると絵を変えない |
+| `windows` | 任意。区間の並び。重なってよい。同じ `name` を2回書いてよい(多段の当たり) |
+| `windows[].name` | 区間の名前。意味は `game/` が決める(`hit`・`cancel`・`invincible` など) |
+| `windows[].from`・`to` | 両端を含む。`1 <= from <= to <= frames` |
+| `windows[].box` | 任意。当たりの箱 `[x, y, 幅, 高さ]`。`Transform.position` からのずれで、`Collision` の箱と同じく角と大きさ。z は見ない(2D) |
+| `windows[].tag` | `box` がある時は必須。箱が持つタグ(`project.json` の `tags`)。当たる相手は `collision_rules.json` の TRIGGER のルールでこのタグと組になっているタグ |
+
+- 知らない項目・`from` が `to` より後・`frames` を超える区間・`box` があって `tag` が無い・知らないタグは、ファイル名つきのエラー(`AnimationClip::parse` と同じ厳しさ)
+- 条件・分岐・次の技の名前は書かない。次に何を出すかは `game/` が決める
+
+### Component `Motion`
+
+```cpp
+struct MotionComponent
+{
+	std::map<std::string, std::string> motions; //名前 → パス(例: "slash": "motions/slash.json")
+	std::string motion;   //今流している名前(空なら何もしない)
+	int frame = 0;        //今のフレーム(1 〜 frames)。0 は始めた直後でまだ進んでいない
+	bool flipX = false;   //箱を左右に返すか(向き。ゲームが書く)
+	float mirrorX = 0;    //返す時の軸。Transform.position.x からのずれ
+	bool paused = false;  //true の間はフレームを進めない(ヒットストップ用。意味はゲームが決める)
+};
+```
+
+`motion`・`frame` は `runtime` で登録する(エディタでは読むだけ。状態の JSON には入るので巻き戻しで戻る)。`SpriteAnimation` の `time` と同じ扱い。
+
+### System `MotionSystem` の1歩
+
+シーンの `systems` では `CollisionSystem` の後、`SpriteAnimationSystem` の前、当たりを受けるゲームの System の前に置く。
+
+1. `motion` が空・`paused` なら何もしない
+2. `frame` を 1 進める。`frames` を超えたら `END` を出して `motion` を空にし、`frame` を 0 にする
+3. `frame == from` の区間に `ENTER`、`frame == to + 1`(と終わった時にまだ中の区間)に `EXIT` を出す
+4. `clip` があり `SpriteAnimation` を持っていれば、`clip` をその名前、`time` を `(frame - 1) / 60` 秒、`playing` を false にする(絵はフレーム番号から決まる。巻き戻しとヒットストップでずれない)
+5. 今のフレームが中にある `box` つきの区間ごとに、箱(`flipX` なら `mirrorX` を軸に返す)で相手を調べ、その区間に入ってからまだ当てていない相手にだけ `MotionHitEvent` を出す。当てた相手は System が覚え、区間を出たら忘れる
+
+当たりの箱は Entity にしない。箱で直接調べる(Entity を出すと状態の JSON が増え、消し忘れが起きるため)。
+
+### 関数の入口
+
+```cpp
+// GomiEngine/MotionSystem.h(ゲームのコードから使うのはこの4つ)
+/// name の技を最初から流す。知らない名前・Motion が無い時はエラーを1回ログに出して今のまま
+void playMotion(World& world, Entity entity, const std::string& name);
+/// 流している技をやめる(END は出さない)
+void stopMotion(World& world, Entity entity);
+/// 今のフレームが window という名前の区間の中か(キャンセルできるか・無敵かをゲームが聞く)
+bool inMotionWindow(World& world, Entity entity, const std::string& window);
+/// 何も流していないか
+bool isMotionFinished(World& world, Entity entity);
+
+// GomiEngine/MotionEvent.h(world.event().motions() / motionsOf(e) / motionHits() で受ける。フレームの終わりに消える)
+enum class MotionPhase : uint8_t { START, ENTER, EXIT, END };
+struct MotionEvent { Entity self; std::string motion; std::string window; MotionPhase phase; }; //START・END は window が空
+struct MotionHitEvent { Entity self; Entity other; std::string motion; std::string window; };
+
+// GomiEngine/CollisionContext.h(今の queryAt は Entity 自身の形でしか調べないので、箱を渡せる口を足す)
+/// box と重なる、otherTag を持つ Entity を返す。ignore は結果に入れない
+CollisionHit queryBox(World& world, const Box& box, TagSet otherTag, Entity ignore = {});
+
+// GomiEngine/FrameWindows.h(フレームと区間を進める所。段階2の演出と共有する)
+struct FrameWindow { std::string name; int from = 0; int to = 0; };
+/// windows を読んで確かめる(範囲の間違いは source つきの例外)
+std::vector<FrameWindow> parseFrameWindows(const Json& windows, int frames, const std::string& source);
+inline bool inFrameWindow(const FrameWindow& w, int frame) { return w.from <= frame && frame <= w.to; }
+```
+
+### 触るファイル
+
+- 足す: `GomiEngine/MotionComponent.h`・`MotionClip.h`・`MotionClip.cpp`(JSON を読む・覚える)・`MotionSystem.h`・`MotionSystem.cpp`・`MotionEvent.h`・`FrameWindows.h`、`tests/MotionTest.cpp`、`samples/Demo` のシーン1つと `assets/motions/`・再現テスト
+- 変える: `GomiEngine/CollisionContext.h`・`.cpp`(`queryBox`。`queryAt` の中の調べる所を共有する)、`WorldEventBus.h`(イベント2つ)、`ComponentRegistration.cpp`、`SystemRegistry.cpp`、`ComponentType.h`、`CMakeLists.txt`
+
+### やらないこと
+
+- ループする技、技の合成(上半身と下半身)、速さの倍率
+- 箱の回転、球の当たり、1区間に箱を2つ以上(同じ `from`・`to` の区間を2つ書けば足りる)
+- 当たった後の処理(ダメージ・ノックバック・無敵で捨てる)。`MotionHitEvent` を受けた `game/` が書く
+- 先行入力・キャンセルの決まり。`game/` が `inMotionWindow` を見て `playMotion` を呼ぶ
+- エディタでの区間の編集画面(JSON を手で書く)
+
+### 検証要項
+
+- 検証: hit が 8〜11 の技を出す → 7フレーム目は当たらず、8フレーム目に1回だけ当たる
+- 検証: 当たりが続く4フレームの間、同じ的に2回目は当たらない
+- 検証: 同じ `name` の区間を2つ(8〜9 と 14〜15)書く → 同じ的に2回当たる
+- 検証: 技の途中へ巻き戻して流し直す → 当たるフレームが同じ
+- 検証: `flipX` を true にする → 箱が `mirrorX` を軸に返り、反対側の的に当たる
+- 検証: `paused` を true にして3歩 → `frame` も絵も進まない
+- 検証: `from` が `to` より後・`frames` を超える区間・知らない項目・`box` があって `tag` が無い → ファイル名つきのエラー
+- 検証: `Motion` を持つ Entity が無い既存のシーン → 状態の JSON が変わらない(`tools/verify.sh` が基準の更新なしで通る)
+- 検証: `GomiEngine/` を「無敵・受け流し・周回」で grep → 出てこない
+
+### 試作(game/ だけ)で確かめること
+
+- `SpriteAnimation` の `time` をフレームから書く形で、絵が1コマずれないか
+- 当て済みの相手を System の `runState` に持つ形で、巻き戻した後も当たるフレームが同じか
+- 箱を返す軸(`mirrorX`)を Component に持つ形で足りるか。`Renderer.flipX` と2か所に書く手間が問題になるか
+
+## 段階1-3 Resource の個別リセットとセーブ
+
+### 個別リセット
+
+```cpp
+// GomiEngine/ResourceRegistry.h(ResourceStore)
+/// name の型だけ assets/resources.json の初期値(書いていない項目は既定値)に戻す。他の型は変えない。
+/// 知らない名前・resources.json の間違いはファイル名つきの例外(その時は値を変えない)
+void resetToInitial(std::string_view name);
+template <typename T> void resetToInitial();
+```
+
+ゲームは「周回で消える型」と「貫通する型」に分けて登録し、周回の頭で消える方だけ `world.getResources().resetToInitial<T>()` で戻す。どちらの型かの印はエンジンに持たない(どれを戻すかはゲームが呼んで決める)。
+
+### セーブ
+
+```cpp
+// GomiEngine/SaveData.h(Project と同じく DLL をまたいで1つ)
+enum class SaveLoadResult { Loaded, None, Broken };
+class SaveData
+{
+public:
+	static SaveData& getInstance();
+	/// 全部の Resource を slot に書く。書けなければ false(元のファイルは残る)
+	bool save(ResourceStore& resources, const std::string& slot = "save");
+	/// resources.json の初期値にしてから、セーブにある名前・項目だけ上書きする。
+	/// None: ファイルが無い。Broken: 読めない・形が違う(どちらも初期値のまま始まる)
+	SaveLoadResult load(ResourceStore& resources, const std::string& slot = "save");
+	bool exists(const std::string& slot = "save") const;
+	/// slot を消す(はじめから)
+	void erase(const std::string& slot = "save");
+	/// 置き場を変える(テスト・--save-dir)
+	void setDir(const std::filesystem::path& dir);
+	/// true の間はファイルを読み書きせず、メモリの中だけで save・load する(記録・再生の間)
+	void setMemoryOnly(bool on);
+};
+```
+
+ファイルの形(`<置き場>/<slot>.json`):
+
+```json
+{ "format": 1, "engine": "0.3.0", "resources": { "LoopState": { "day": 12 }, "Persist": { "flowers": [] } } }
+```
+
+- 置き場: `%LOCALAPPDATA%/GOMI/<project.json の name。無ければプロジェクトのフォルダ名>/`。`--save-dir <フォルダ>` で変えられる。`slot` に使える字は英数字と `_`・`-`
+- 書く時は `<slot>.json.tmp` に書いてから入れ替える(途中で切れても元のファイルが残る)
+- 読めない・`format` が知っている番号より大きい時は `Broken` を返し、ファイルを `<slot>.broken.json` に名前を変えて残す(次のセーブで上書きしない)
+- 項目が増えた・減った・型が変わった時は、合う項目だけ戻す(`ResourceStore::restore` と同じゆるさ)。無い項目は `resources.json` の初期値
+- 記録・再生の間(`--record`・`--replay`、エディタの記録と再生)は `setMemoryOnly(true)`。始めはセーブが無い状態で、その中で `save` した分は `load` で読める。本物のファイルには触らない
+- 古い `AppData.cpp` の `getSavePath`(`GomiShooting/save.bin` 固定・未使用)は `SaveData` に置き換えて消す
+
+### 触るファイル
+
+- 足す: `GomiEngine/SaveData.h`・`SaveData.cpp`、`tests/SaveDataTest.cpp`
+- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット)、`Game.cpp`・`DebugOptions.cpp`(`--save-dir`、記録・再生で `setMemoryOnly`)、`Editor/EditorApp.cpp`(記録・再生で `setMemoryOnly`)、`Project.h`・`Project.cpp`(`project.json` の `name` を返す口。今は読む所が無い)、`CMakeLists.txt`
+- 消す: `GomiEngine/AppData.h`・`AppData.cpp`
+
+### やらないこと
+
+- シーンの中の Entity のセーブ(残したい物は Resource に書き、シーンの頭で置き直す)
+- いつ書くか・セーブの数・自動セーブ(ゲームが `save` を呼ぶ時と `slot` の名前で決める)
+- 暗号化・改ざんの検出・クラウド
+- 一部の型だけ書く口(全部書く。読む側で要らない型をリセットすれば足りる)
+
+### 検証要項
+
+- 検証: 周回で消える型だけ戻す → その型は `resources.json` の値、貫通する型はそのまま
+- 検証: `resources.json` に間違いがある時に個別リセット → ファイル名つきの例外で、値は変わらない
+- 検証: 花を2つ残してセーブ → 起動し直して読む → 同じ場所に2つ
+- 検証: 途中で切れたセーブを読む → `Broken` が返り、初期値で始まり、落ちない。`<slot>.broken.json` が残る
+- 検証: `format` が 2 のファイルを読む → `Broken`
+- 検証: 項目を1つ足した型で古いセーブを読む → 足した項目は `resources.json` の値、他はセーブの値
+- 検証: 再生の前後でセーブのフォルダの中身が同じ(再生の中で `save` を呼んでも)
+- 検証: 再生の中で `save` → `load` → 値が戻る
+
+## 段階2・段階3
+
+試作の後に、データ形式の案と段階1との境目を書く。決まっているのは次だけ。
+
+- 段階2の演出(時間で進むシーケンスと、入力を受ける区間)は、モーションと `FrameWindows.h`(フレームと区間を進める所)だけを共有し、ファイルの形は分ける
+- 段階3の相方(親のモーションに同期する Entity)は、親を `Name` の名前で指す。Entity の番号は保存し直すと変わるため。見つからない・同じ名前が2つある時は警告を1回出して同期しない
