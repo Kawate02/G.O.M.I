@@ -1,0 +1,61 @@
+{
+ "about": "技の数字(全体32フレーム・当たり8〜11)を JSON に書き、その通りに絵と当たりが出るかの試作。絵は仮の四角。赤い半透明が当たりの箱、緑が的、上の文字が今のフレームと区間",
+ "done": [
+  "samples/MotionTrial(見本のコピーに当たる試作用のプロジェクト)に、技のフレームを進めて当たりを出す System と、的2つのシーンを作った。エンジンのコードは変えていない",
+  "録画用のシーンでは1フレームを1秒に伸ばして全フレームを順に見せる"
+ ],
+ "risk": [
+  {
+   "what": "当たりが7フレーム目に出る・8フレーム目に出ない・8〜11の間に2回以上数える",
+   "runs": [
+    1
+   ]
+  },
+  {
+   "what": "絵の切り替わり(黄=構え・橙=当たり・青=戻り)がフレームの数字とずれる",
+   "runs": [
+    1
+   ]
+  },
+  {
+   "what": "普通の速さで、右・左・2段・技の途中の出し直しの当たった数が合う",
+   "runs": [
+    2
+   ]
+  }
+ ],
+ "runs": [
+  {
+   "program": "build/Debug/GomiEngine.exe",
+   "args": [
+    "--project",
+    "{project}/samples/MotionTrial",
+    "--replay",
+    "{file}",
+    "--replay-out",
+    "{tmp}",
+    "--replay-hold",
+    "2"
+   ],
+   "file": "samples/MotionTrial/tests/recordings/slow.json",
+   "seconds": 45,
+   "about": "1フレーム1秒。約4秒で構え(黄)、FRAME 8 で橙になり赤い箱が出て右の的が HITS 1 / LAST AT 8、FRAME 12 で青に戻り箱が消える。HITS は1のまま。FRAME 22 から [cancel]、最後は IDLE"
+  },
+  {
+   "program": "build/Debug/GomiEngine.exe",
+   "args": [
+    "--project",
+    "{project}/samples/MotionTrial",
+    "--replay",
+    "{file}",
+    "--replay-out",
+    "{tmp}",
+    "--replay-hold",
+    "2"
+   ],
+   "file": "samples/MotionTrial/tests/recordings/pass.json",
+   "seconds": 36,
+   "about": "普通の速さの通し。4秒 右に1回(HITS 1)→7秒 2段(3)→10秒 左を向いて左の的1→13秒 左2段(3)→16秒 右で出し直しつき2回(5)→20秒 右1(6。途中の押しは効かない)→24秒 左(4)→27秒 右2段(8)"
+  }
+ ]
+}

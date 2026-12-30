@@ -1,0 +1,5 @@
+{
+  "engine": "0.2.2",
+  "startScene": "Motion",
+  "tags": ["PLAYER", "PLAYER_ATTACK", "TARGET"]
+}

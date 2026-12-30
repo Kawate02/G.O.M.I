@@ -1,0 +1,8 @@
+# 試作のテスト。build.sh が使う(エンジンの CMakeLists には足さない)
+cmake_minimum_required(VERSION 3.24)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../build/Debug/sdk/GomiEngine.cmake)
+set(CMAKE_CONFIGURATION_TYPES ${GOMI_ENGINE_CONFIG} CACHE STRING "" FORCE)
+project(MotionTrialTest LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_executable(MotionTrialTest MotionTrialTest.cpp)
+target_link_libraries(MotionTrialTest PRIVATE GomiCore)

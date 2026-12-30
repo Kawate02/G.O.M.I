@@ -1,0 +1,3 @@
+{
+  "attack_target": { "a": "PLAYER_ATTACK", "b": "TARGET", "kind": "TRIGGER" }
+}

@@ -1,0 +1,11 @@
+{
+  "scene": "MotionSlow",
+  "fps": 60,
+  "seed": 1,
+  "length": 2280,
+  "checkpoints": [],
+  "input": [
+    {"frame": 120, "press": ["KEY_J"]},
+    {"frame": 125, "release": ["KEY_J"]}
+  ]
+}

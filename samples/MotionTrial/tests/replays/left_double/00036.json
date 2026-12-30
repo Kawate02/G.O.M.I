@@ -1,0 +1,195 @@
+{
+  "frame": 36,
+  "scene": "Motion",
+  "world": {
+    "entities": [
+      {
+        "components": {
+          "EntityTag": {
+            "tags": [
+              "PLAYER"
+            ]
+          },
+          "Motion": {
+            "flipX": true,
+            "frame": 7,
+            "mirrorX": 144.0,
+            "motion": "double",
+            "motions": {
+              "double": "motions/double.json",
+              "slash": "motions/slash.json"
+            },
+            "paused": false
+          },
+          "Name": {
+            "name": "player"
+          },
+          "Renderer": {
+            "enable": true,
+            "flipX": true,
+            "layer": 0,
+            "order": 0,
+            "path": "images/slash.png",
+            "useCamera": false,
+            "uv": [
+              0.0,
+              0.0,
+              0.25,
+              1.0
+            ]
+          },
+          "SpriteAnimation": {
+            "clip": "idle",
+            "clips": {
+              "idle": "animations/idle.json",
+              "slash": "animations/slash.json"
+            },
+            "playing": true,
+            "speed": 1.0,
+            "time": 0.0
+          },
+          "Transform": {
+            "position": [
+              256.0,
+              250.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              3.0,
+              3.0,
+              1.0
+            ]
+          },
+          "TrialControl": {
+            "hold": 0,
+            "wait": 0
+          }
+        }
+      },
+      {
+        "components": {
+          "Collision": {
+            "offset": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "radius": 0.0,
+            "size": [
+              48.0,
+              72.0,
+              0.0
+            ],
+            "type": "BOX"
+          },
+          "EntityTag": {
+            "tags": [
+              "TARGET"
+            ]
+          },
+          "Name": {
+            "name": "right"
+          },
+          "Renderer": {
+            "enable": true,
+            "layer": 0,
+            "order": 0,
+            "path": "images/target.png",
+            "useCamera": false
+          },
+          "Transform": {
+            "position": [
+              520.0,
+              286.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              2.0,
+              3.0,
+              1.0
+            ]
+          },
+          "TrialTarget": {
+            "flash": 0,
+            "hitFrames": [],
+            "hits": 0
+          }
+        }
+      },
+      {
+        "components": {
+          "Collision": {
+            "offset": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "radius": 0.0,
+            "size": [
+              48.0,
+              72.0,
+              0.0
+            ],
+            "type": "BOX"
+          },
+          "EntityTag": {
+            "tags": [
+              "TARGET"
+            ]
+          },
+          "Name": {
+            "name": "left"
+          },
+          "Renderer": {
+            "enable": true,
+            "layer": 0,
+            "order": 0,
+            "path": "images/target.png",
+            "useCamera": false
+          },
+          "Transform": {
+            "position": [
+              232.0,
+              286.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              2.0,
+              3.0,
+              1.0
+            ]
+          },
+          "TrialTarget": {
+            "flash": 0,
+            "hitFrames": [],
+            "hits": 0
+          }
+        }
+      }
+    ],
+    "systems": [
+      "CollisionSystem",
+      "TrialControlSystem",
+      "MotionSystem",
+      "TrialHitSystem",
+      "SpriteAnimationSystem",
+      "RendererSystem"
+    ],
+    "ui": []
+  }
+}
