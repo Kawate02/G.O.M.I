@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from editor_stills import EDITOR, ROOT, SCENE, SIZE, font, run
 
 PANEL = (1228, 84, 1600, 284)   # Resource パネル
-STATUS = (0, 879, 180, 899)     # 下の帯の左(再生中か・フレーム番号)
+STATUS = (0, 879, 200, 899)     # 下の帯の左(再生中か・フレーム番号)
 MESSAGE = (1240, 879, 1600, 899)  # 下の帯の右(最後の警告・お知らせ)
 COMMANDS = [(10, "window.resources"), (20, "resource.set=PlayerStatus.hp 9"), (40, "replay.run=pickup"), (60, "resource.reload"),
             (80, "replay.run=pickup"), (290, "replay.seek=60"), (320, "play.pause"), (460, "play.toggle")]
@@ -48,7 +48,7 @@ def compose(folder):
         page = Image.new("RGB", SIZE, (24, 24, 28))
         page.paste(shot.crop(SCENE).resize((520, 386), Image.LANCZOS), (10, 140))
         page.paste(shot.crop(PANEL).resize((730, 392), Image.LANCZOS), (540, 140))
-        page.paste(shot.crop(STATUS).resize((540, 60), Image.LANCZOS), (10, 640))
+        page.paste(shot.crop(STATUS).resize((540, 54), Image.LANCZOS), (10, 640))
         page.paste(shot.crop(MESSAGE).resize((720, 40), Image.LANCZOS), (555, 650))
         draw = ImageDraw.Draw(page)
         draw.text((120, 14), f"{i}/{len(SHOTS)} {text}", font=font(34), fill=(255, 190, 90))

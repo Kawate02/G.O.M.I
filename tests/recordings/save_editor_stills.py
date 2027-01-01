@@ -4,6 +4,8 @@
 (GOMI_HIDDEN=1)で動かして撮る。数字と絵は全部エディタが出したもの。右下の字は、絵を1枚撮るたびにセーブの置き場(--save-dir)の
 ファイルをその場で読んだもの。写した方は resources.json の age を -40 にして、花もセーブも40歩遅らせてある
 (巻き戻し用の状態は60歩ごとに覚えるので、セーブする前の状態へ戻る所を見せるため)。
+Resource パネルは、全部の項目が omitDefault の Tally(saves=セーブした回数、goal=目標の数)まで見せる。ゲームは goal を変えないので、
+巻き戻しと停止で戻ることが見えるように、その前に手で 9 へ変える。
 
   python tests/recordings/save_editor_stills.py                窓で見せる(録画用)
   python tests/recordings/save_editor_stills.py --check <dir>  窓を出さず、見せる絵を <dir> に PNG で書く
@@ -25,14 +27,16 @@ from save_stills import ENGINE, listing
 PANEL = (1228, 84, 1600, 404)   # Resource パネル
 STATUS = (0, 879, 200, 899)     # 下の帯の左(再生中か・フレーム番号)
 COMMANDS = [(10, "window.resources"), (40, "replay.run=garden"), (44, "play.pause"), (60, "play.pause"),
-            (240, "replay.seek=75"), (280, "play.pause"), (400, "play.toggle")]
+            (232, "resource.set=Tally.goal 9"), (240, "replay.seek=75"), (280, "play.pause"),
+            (385, "resource.set=Tally.goal 9"), (400, "play.toggle")]
 SHOTS = [
-    (30, "本物のセーブ(5日目・花1つ)を読んだ値が残っている"),
-    (55, "再現テストを始めた直後: 1日目・花なしに戻して始まる"),
-    (230, "最後まで流した: 花2つ。途中でセーブした(黄色の印)"),
-    (270, "75フレーム目へ巻き戻した: 花1つ、セーブも無くなる"),
-    (390, "もう一度最後まで流した: また花2つ、セーブあり"),
-    (420, "停止した: 置き場のセーブは最初のまま"),
+    (30, "本物のセーブ(5日目・花1つ・saves 4)を読んだ値が残っている"),
+    (55, "再現テストを始めた直後: 1日目・花なし・saves 0 から"),
+    (230, "最後まで流した: 花2つ。途中でセーブして saves 1"),
+    (238, "そこで goal を手で 9 に変えた"),
+    (270, "75フレーム目へ巻き戻した: saves 0・goal 3 に戻る。花1つ"),
+    (390, "もう一度最後まで流した: saves 1。goal をまた 9 に変えた"),
+    (420, "停止した: saves 0・goal 3 に戻る。置き場は最初のまま"),
 ]
 
 
@@ -44,7 +48,7 @@ def capture(folder):
         for name in ("assets", "game", "build/bin"):
             shutil.copytree(sample / name, project / name)
         shutil.copy(sample / "project.json", project)
-        (project / "assets/resources.json").write_text('{ "Garden": { "day": 1, "age": -40 } }', "utf-8")
+        (project / "assets/resources.json").write_text('{ "Garden": { "day": 1, "age": -40 }, "Tally": { "goal": 3 } }', "utf-8")
         (project / "tests/replays").mkdir(parents=True)
         hidden = {"env": {**os.environ, "GOMI_HIDDEN": "1"}, "creationflags": subprocess.CREATE_NO_WINDOW,
                   "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
@@ -53,7 +57,7 @@ def capture(folder):
         subprocess.run([str(ENGINE), *common, "--frames", "130", "--no-wait", "--record", record], timeout=25, check=True, **hidden)
         saves.mkdir(exist_ok=True)
         garden = {"day": 5, "age": 100, "flowers": [[375, 150]]}
-        (saves / "save.json").write_text(json.dumps({"format": 1, "engine": "0.2.2", "resources": {"Garden": garden}}), "utf-8")
+        (saves / "save.json").write_text(json.dumps({"format": 1, "engine": "0.2.2", "resources": {"Garden": garden, "Tally": {"saves": 4, "goal": 3}}}), "utf-8")
 
         args = [str(EDITOR), *common, "--world", "Garden", "--frames", str(SHOTS[-1][0] + 5)]
         for frame, command in COMMANDS:
@@ -81,15 +85,15 @@ def compose(folder):
         shot = Image.open(folder / f"{frame}.png").convert("RGB")
         page = Image.new("RGB", SIZE, (24, 24, 28))
         page.paste(shot.crop(SCENE).resize((620, 461), Image.LANCZOS), (10, 140))
-        page.paste(shot.crop(PANEL).resize((620, 533), Image.LANCZOS).crop((0, 0, 620, 400)), (645, 140))
+        page.paste(shot.crop(PANEL).resize((558, 480), Image.LANCZOS), (645, 130))
         page.paste(shot.crop(STATUS).resize((620, 62), Image.LANCZOS), (10, 680))
         draw = ImageDraw.Draw(page)
         draw.text((120, 14), f"{i}/{len(SHOTS)} {text}", font=font(34), fill=(255, 190, 90))
         draw.text((10, 90), "ゲームの画面(白=花 右上の黄色=セーブあり)", font=font(26), fill=(200, 200, 200))
         draw.text((645, 90), "エディタの Resource パネル", font=font(26), fill=(200, 200, 200))
         draw.text((10, 635), "エディタの下の帯(フレーム番号)", font=font(26), fill=(200, 200, 200))
-        draw.text((645, 560), "本物のセーブの置き場の中", font=font(26), fill=(200, 200, 200))
-        draw.multiline_text((645, 605), (folder / f"{frame}.txt").read_text("utf-8"), font=font(28), fill=(255, 255, 255), spacing=10)
+        draw.text((645, 625), "本物のセーブの置き場の中", font=font(26), fill=(200, 200, 200))
+        draw.multiline_text((645, 665), (folder / f"{frame}.txt").read_text("utf-8"), font=font(26), fill=(255, 255, 255), spacing=8)
         pages.append(page)
     return pages
 

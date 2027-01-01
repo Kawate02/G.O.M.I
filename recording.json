@@ -5,7 +5,8 @@
   "本体(Game.cpp)とエディタ(EditorApp.cpp)が再現テストの確認点で比べる JSON を、この口で作るようにした",
   "セーブのファイル・エディタの巻き戻し・停止で使う save() は変えず、全部の項目を書くまま",
   "omitDefault() の無い既存の Resource(見本の PlayerStatus など)は今までどおりいつも書く。見本の既存の再現テスト5本と画面の比べは、基準の更新なしで一致",
-  "テスト用のゲーム tests/save_sample に、全部の項目が omitDefault() の Resource「Tally」(saves=セーブした回数、goal=目標の数。初期値 3)を足した"
+  "テスト用のゲーム tests/save_sample に、全部の項目が omitDefault() の Resource「Tally」(saves=セーブした回数、goal=目標の数。初期値 3)を足した",
+  "撮り直し: 走り3で Tally の中身まで見せ、走り5(受け流しの全フレーム)を足し、走り4の下の帯の切り出しを広げた(前は録画の切り出しが狭く「180 / 180」の末尾が切れていた。エディタの表示は切れていない)"
  ],
  "risk": [
   {
@@ -39,17 +40,29 @@
    ]
   },
   {
-   "what": "エディタの再現テスト・巻き戻し・停止で、Resource の値やセーブが正しく戻らない",
+   "what": "エディタの再現テスト・巻き戻し・停止で、既存の Resource(PlayerStatus・Garden)の値やセーブが正しく戻らない",
    "runs": [
     3,
     4
    ]
   },
   {
+   "what": "omitDefault() の付いた Resource(Tally)の saves と goal が、エディタの巻き戻し・停止で戻らない(巻き戻し用の控えから項目が落ちる)",
+   "runs": [
+    3
+   ]
+  },
+  {
    "what": "普通の速さで遊んだ時の歩き・技・HP の減りや、触れたら消える物が変わる",
    "runs": [
-    5,
-    6
+    6,
+    7
+   ]
+  },
+  {
+   "what": "見本のボス戦の受け流しの動きと表示(技の名前・フレーム番号・区間の名前)が変わる",
+   "runs": [
+    5
    ]
   }
  ],
@@ -58,7 +71,7 @@
    "program": "tests/recordings/checkpoint_stills.py",
    "args": [],
    "seconds": 17,
-   "about": "静止画6枚(1枚目5秒、後は2.5秒ずつ)。30フレーム目は Tally が基準に出ない → セーブした後の60フレーム目は saves だけ出る → セーブのファイルには goal も出る → 同じ基準がエディタでも一致、初期値の goal を 8 に変えても一致 → saves を1から始めると60フレーム目で DIFFERS(わざと起こした違い。見つけられるのが正しい)→ 見本の既存の5本が一致"
+   "about": "静止画6枚(1枚目5秒、後は2.5秒ずつ)。30フレーム目は Tally が基準に出ない → セーブした後の60フレーム目は saves だけ出る → セーブのファイルには goal も出る → 同じ基準がエディタでも一致、初期値の goal を 8 に変えても一致 → saves を1から始めると60フレーム目で DIFFERS(わざと起こした違い。見つかるのが正しい)→ 見本の既存の5本が一致"
   },
   {
    "program": "tests/recordings/save_stills.py",
@@ -69,14 +82,22 @@
   {
    "program": "tests/recordings/save_editor_stills.py",
    "args": [],
-   "seconds": 17,
-   "about": "静止画6枚。エディタで再現テストを流し、75フレーム目へ巻き戻すと花もセーブも前の状態に戻り、もう一度流すと同じ結果。止めると本物のセーブは最初のまま"
+   "seconds": 19,
+   "about": "静止画7枚。Resource パネルの Tally: 最後まで流すと saves 1 → goal を手で9に変える → 75フレーム目へ巻き戻すと saves 0・goal 3 → もう一度流して saves 1・goal 9 → 停止で saves 0・goal 3。本物のセーブは最初のまま"
   },
   {
    "program": "tests/recordings/resource_stills.py",
    "args": [],
    "seconds": 22,
    "about": "静止画8枚。見本の Pickup シーンで hp と items が、再現テスト・巻き戻し・停止のたびに正しい値に戻る(3枚目の警告は、未保存の変更がある時は始めない決まりのため)"
+  },
+  {
+   "program": "tests/recordings/boss_stills.py",
+   "args": [
+    "parry"
+   ],
+   "seconds": 32,
+   "about": "見本のボス戦の受け流し。24フレーム全部を1フレーム1秒ずつ。READY → parry 1/24 → 3〜10フレーム目は黄色で [parry](受け流せる区間) → 18〜24フレーム目は [cancel] → READY に戻る。ボスはまだ攻撃しないので受け流す相手は無い"
   },
   {
    "program": "build/Debug/GomiEngine.exe",
