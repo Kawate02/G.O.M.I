@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EDITOR = ROOT / "build/Debug/GomiEditor.exe"
 HOLD = 2.5
 FIRST_HOLD = 5  # 録り始めるまでの間に最初の1枚が終わらないように長く出す
+LAST_HOLD = 4.5  # 走りの seconds を閉じる前で切る(閉じた後ろのデスクトップを録らない)ための余り
 SIZE = (1280, 800)
 # エディタの窓(1600x900)の中の場所
 TOOLBAR = (0, 30, 360, 56)
@@ -92,7 +93,7 @@ def show(pages, title):
             root.destroy()
             return
         label.configure(image=images[i])
-        root.after(int((HOLD if i else FIRST_HOLD) * 1000), turn, i + 1)
+        root.after(int((FIRST_HOLD if i == 0 else LAST_HOLD if i == len(images) - 1 else HOLD) * 1000), turn, i + 1)
 
     turn(0)
     root.mainloop()

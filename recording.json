@@ -34,9 +34,15 @@
    ]
   },
   {
-   "what": "Motion を使わない既存のシーンで、触れたら消える物が消えない・触れる前に消える",
+   "what": "エディタで止めている間に技の JSON を直しても、次の再生が前の当たりのフレームのまま",
    "runs": [
     5
+   ]
+  },
+  {
+   "what": "Motion を使わない既存のシーンで、触れたら消える物が消えない・触れる前に消える",
+   "runs": [
+    6
    ]
   }
  ],
@@ -54,7 +60,7 @@
     "2"
    ],
    "file": "samples/MotionTrial/tests/recordings/slow.json",
-   "seconds": 45,
+   "seconds": 37,
    "about": "1フレーム1秒。FRAME 1 は灰のまま(絵のデータが灰1フレーム)、2から構え(黄)、8 で橙になり赤い箱が出て右の的が HITS 1 / LAST AT 8、12 で青に戻り箱が消える。HITS は1のまま。22 から [cancel]、最後は IDLE"
   },
   {
@@ -70,7 +76,7 @@
     "2"
    ],
    "file": "samples/MotionTrial/tests/recordings/slow_left.json",
-   "seconds": 53,
+   "seconds": 49,
    "about": "1フレーム1秒。左を向き約9秒で左の的 HITS 1。約16秒の FRAME 15 で J を押すが cancel の前なので何も起きない。約24秒の FRAME 22 [cancel] で K を押し double の1へ切り替わる。31秒 HITS 2、37秒 HITS 3。double は絵が無く青のまま。右の的は0のまま"
   },
   {
@@ -86,19 +92,25 @@
     "2"
    ],
    "file": "samples/MotionTrial/tests/recordings/pass.json",
-   "seconds": 36,
+   "seconds": 29,
    "about": "いつもの通し(普通の速さ)。4秒 右に1回(HITS 1)→7秒 2段(3)→10秒 左を向いて左の的1→13秒 左2段(3)→16秒 右で出し直しつき2回(5)→20秒 右1(6。途中の押しは効かない)→24秒 左(4)→27秒 右2段(8)"
   },
   {
    "program": "tests/recordings/motion_stills.py",
    "args": [],
-   "seconds": 18,
+   "seconds": 14,
    "about": "エディタの静止画5枚(1枚目5秒、後は2.5秒ずつ)。右が Motion の欄。再生前→frame 7(黄)→1コマ送りで 8(橙、右の的が白く光る)→11→12(青)。12 でも的が白いのは光が20フレーム続くため"
+  },
+  {
+   "program": "tests/recordings/motion_edit_stills.py",
+   "args": [],
+   "seconds": 19,
+   "about": "静止画7枚。エディタで止めている間に slash.json の当たりを 8〜11 から 10〜11 に直す。直す前は 8 で右の的が白い→停止→直すと下のログに読み直した行→再生: 8・9 は的が緑のまま、10 で白い。直したのは当たりだけで絵は元のままなので、橙と白い棒は 8 から出て緑の的に届いて見える(データどおり)"
   },
   {
    "program": "tests/recordings/pickup_stills.py",
    "args": [],
-   "seconds": 24,
+   "seconds": 16,
    "about": "触れたら消える物の、触れる前と後の画面の拡大6枚(1枚目5秒、後は2.5秒ずつ)。四角→トゲ(白い点2つ)→四角。奇数枚にある物が次の枚で消える"
   }
  ]
