@@ -91,30 +91,38 @@ int Game::run()
 	auto fpsTimer = lastTime;
 	auto nextFrame = lastTime;
 	int fpsCount = 0;
-	int totalFrames = 0;
+	int totalFrames = 0; //World の歩の番号(遅れた表示では1表示で2つ以上進む)
+	const bool catchUp = debug.allowsCatchUp();
+	const float deltaTime = debug.fixedDeltaTime > 0 ? debug.fixedDeltaTime : 1.0f / TARGET_FPS;
+	FixedStepClock stepClock;
+	int knownBuilds = 0; //0 から始め、最初の読み込みも「作り直した」に数える(最初の描画で止まった分も追いつかない)
     while (window->processMessage())
     {
 		if (quitRequest.trigger()) break;
-		totalFrames++;
 		fpsCount++;
 		auto nowTime = clock::now();
-		float deltaTime = std::chrono::duration<float>(nowTime - lastTime).count();
+		const double elapsed = std::chrono::duration<double>(nowTime - lastTime).count();
 		lastTime = nowTime;
-		if (debug.fixedDeltaTime > 0) deltaTime = debug.fixedDeltaTime;
 
         input->inputStateUpdate();
         inputState = input->getInputState(); //入力情報の抽出
-		debug.apply(totalFrames, inputState);
-		if (replayPlayer) replayPlayer->apply(totalFrames, inputState);
-		if (recorder) recorder->record(totalFrames, inputState);
-		for (auto& path : debug.sceneSavesAt(totalFrames))
+		const int steps = catchUp ? stepClock.advance(elapsed) : 1;
+		runSteps(steps, stepClock, knownBuilds, inputState, renderQueue, [&]
 		{
-			AssetDatabase::getInstance().writeJson(path, SceneLoader::save(world.getWorld()));
-		}
+			totalFrames++;
+			debug.apply(totalFrames, inputState);
+			if (replayPlayer) replayPlayer->apply(totalFrames, inputState);
+			if (recorder) recorder->record(totalFrames, inputState);
+			for (auto& path : debug.sceneSavesAt(totalFrames))
+			{
+				AssetDatabase::getInstance().writeJson(path, SceneLoader::save(world.getWorld()));
+			}
 
-		world.update(deltaTime); //メイン処理
+			world.update(deltaTime); //メイン処理
 
-		if (AudioCommand e; audioRequest.trigger(e)) audioQueue.addCommand({ e.audioID, e.volume });
+			if (AudioCommand e; audioRequest.trigger(e)) audioQueue.addCommand({ e.audioID, e.volume });
+			return world.getWorldBuildCount();
+		});
 
         renderer.render(*drawer, renderQueue, world.getWorld().getCamera()); //描画処理
 		for (auto& path : debug.screenshotsAt(totalFrames))

@@ -5,6 +5,7 @@
 #include "SystemRegistry.h"
 #include "ResourceRegistry.h"
 #include "AnimationClip.h"
+#include "FixedStep.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -150,6 +151,45 @@ int main()
 	EventBus::getInstance().emit<int>(Event::Game_Quit, 0);
 	editor.update(1.0f / 60);
 	CHECK(!editor.isPlaying());
+
+	// 再生中のシーンの切り替え: 同じシーンでも World を作り直した回数が増え、無いシーンでは増えない
+	editor.play();
+	editor.update(1.0f / 60);
+	{
+		int builds = editor.getWorldBuildCount();
+		editor.update(1.0f / 60);
+		CHECK(editor.getWorldBuildCount() == builds);
+		EventBus::getInstance().emit(Event::World_Change, std::string("Field"));
+		editor.update(1.0f / 60);
+		CHECK(editor.getWorldBuildCount() == builds + 1 && editor.getPlayScene() == "Field");
+		EventBus::getInstance().emit(Event::World_Change, std::string("NoSuchScene"));
+		editor.update(1.0f / 60);
+		CHECK(editor.getWorldBuildCount() == builds + 1 && editor.getPlayScene() == "Field");
+	}
+	editor.stop();
+
+	// 再生中に遅れた表示: 1/30 秒で2歩進み、同じシーンへ切り替わった歩で終わって次の表示は追いつかない
+	{
+		FixedStepClock clock;
+		int knownBuilds = editor.getWorldBuildCount();
+		auto show = [&](double elapsed) {
+			render.clear();
+			return runSteps(clock.advance(elapsed), clock, knownBuilds, input, render, [&] {
+				editor.update(1.0f / 60);
+				return editor.getWorldBuildCount();
+			});
+		};
+		editor.play();
+		CHECK(show(1.0) == 1);
+		CHECK(show(1.0 / 30) == 2 && editor.getPlayFrame() == 3);
+		EventBus::getInstance().emit(Event::World_Change, std::string("Field"));
+		CHECK(show(1.0 / 30) == 1 && editor.getPlayFrame() == 4);
+		CHECK(show(0.15) == 1);
+		CHECK(show(1.0 / 30) == 2);
+		// ゲームが終わった歩でも残りをやめる(止めた後の World を余分に動かさない)
+		EventBus::getInstance().emit<int>(Event::Game_Quit, 0);
+		CHECK(show(1.0 / 30) == 1 && !editor.isPlaying());
+	}
 
 	// System の並びを変える(知らない名前は元に戻る)
 	auto systems = editor.systems();

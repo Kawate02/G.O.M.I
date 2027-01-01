@@ -46,6 +46,7 @@ void SceneEditor::rebuild(const Json& scene)
 	next->initialize(scene, path.empty() ? "(new scene)" : path);
 	if (currentWorld) currentWorld->release();
 	currentWorld = std::move(next);
+	worldBuildCount++;
 	//作った時のプレハブの中身を覚える(外でプレハブが変わっても、overrides を自分の変更だけにする)
 	for (auto& e : currentWorld->getEntities())
 	{

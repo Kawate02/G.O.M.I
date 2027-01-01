@@ -476,7 +476,7 @@ void EditorApp::drawToolbar()
 	}
 	ImGui::SameLine();
 	ImGui::Checkbox("Δt 1/60 固定", &fixedStep);
-	tip("再生を毎フレーム 1/60 秒ずつ進める。同じ操作から毎回同じ結果になる");
+	tip("再生を1回の表示につき 1/60 秒だけ進める(遅れても追いつかない)。外すとゲームと同じに、遅れた表示で最大3歩まで余分に進めて追いつく");
 
 	ImGui::SameLine(0, 24);
 	ImGui::TextDisabled("|");
@@ -2276,9 +2276,10 @@ int EditorApp::run()
 		updateGameCode();
 		frame++;
 		auto now = clock::now();
-		float dt = std::chrono::duration<float>(now - lastTime).count();
+		const double elapsed = std::chrono::duration<double>(now - lastTime).count();
+		float dt = static_cast<float>(elapsed);
 		lastTime = now;
-		if (fixedStep && editor->isPlaying()) dt = 1.0f / 60.0f;
+		if (editor->isPlaying()) dt = 1.0f / TARGET_FPS;
 		if (debug.fixedDeltaTime > 0) dt = debug.fixedDeltaTime;
 
 		// ---- ImGui の受付(入力をゲームに渡すかの判断に使う)
@@ -2312,28 +2313,44 @@ int EditorApp::run()
 			inputState.mouse.position = Vec2((io.MousePos.x - viewMin.x) * gameWidth / viewSize.x, (io.MousePos.y - viewMin.y) * gameHeight / viewSize.y);
 		}
 
-		if (recorder) dt = 1.0f / 60.0f;
-		if (replayRun) dt = replayRun->replay.deltaTime();
-		//速く流す時は描かずに何コマも進める(描画の積み残しとイベントはコマごとに捨てる)。確認点のコマで止めて描く
-		int steps = replaySteps();
-		for (int i = 0; i < steps; i++)
+		if (recorder) dt = 1.0f / TARGET_FPS;
+		if (replayRun)
 		{
-			if (i > 0)
+			dt = replayRun->replay.deltaTime();
+			stepClock.reset();
+			//速く流す時は描かずに何コマも進める(描画の積み残しとイベントはコマごとに捨てる)。確認点のコマで止めて描く
+			int steps = replaySteps();
+			for (int i = 0; i < steps; i++)
 			{
-				renderQueue.clear();
-				EventBus::getInstance().cleanup();
+				if (i > 0)
+				{
+					renderQueue.clear();
+					EventBus::getInstance().cleanup();
+				}
+				bool advance = editor->willAdvance();
+				int next = editor->getPlayFrame() + 1;
+				if (advance) replayRun->player->apply(next, inputState);
+				editor->update(dt);
+				if (AudioCommand e; audioRequest.trigger(e) && i == steps - 1) audioQueue.addCommand({ e.audioID, e.volume });
+				if (advance && replayRun->replay.isCheckpoint(next)) break;
 			}
-			bool advance = editor->willAdvance();
-			int next = editor->getPlayFrame() + 1;
-			if (replayRun && advance) replayRun->player->apply(next, inputState);
-			if (recorder && advance)
+		}
+		else
+		{
+			//本体と同じ時計で進める。歩が進まない表示(止めている・一時停止)と追いつかない時は、次に追いつかないよう時計を戻す
+			const bool catchUp = editor->willAdvance() && !recorder && !fixedStep && debug.fixedDeltaTime <= 0;
+			if (!catchUp) stepClock.reset();
+			runSteps(catchUp ? stepClock.advance(elapsed) : 1, stepClock, knownBuilds, inputState, renderQueue, [&]
 			{
-				recorder->record(next, inputState);
-				recordLastFrame = next;
-			}
-			editor->update(dt);
-			if (AudioCommand e; audioRequest.trigger(e) && i == steps - 1) audioQueue.addCommand({ e.audioID, e.volume });
-			if (replayRun && advance && replayRun->replay.isCheckpoint(next)) break;
+				if (recorder && editor->willAdvance())
+				{
+					recordLastFrame = editor->getPlayFrame() + 1;
+					recorder->record(recordLastFrame, inputState);
+				}
+				editor->update(dt);
+				if (AudioCommand e; audioRequest.trigger(e)) audioQueue.addCommand({ e.audioID, e.volume });
+				return editor->getWorldBuildCount();
+			});
 		}
 		if (recorder && !editor->isPlaying()) finishRecording();
 

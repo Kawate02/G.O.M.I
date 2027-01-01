@@ -6,10 +6,11 @@
 #include "InputState.h"
 
 /// <summary>
-/// 動作確認用の起動オプション。人が触らなくても画面遷移や操作を再現してスクリーンショットを残せる
+/// 動作確認用の起動オプション。人が触らなくても画面遷移や操作を再現してスクリーンショットを残せる。
+/// フレームの番号は、本体では World の歩の番号、エディタでは画面の表示の番号
 ///   --project <フォルダ>           開くプロジェクト(project.json のあるフォルダ。省略時は exe の隣、無ければ見本のプロジェクト)
 ///   --world <名前>                 最初に開く World(省略時は最初に登録したもの)
-///   --frames <n>                   n フレーム目で終了
+///   --frames <n>                   n フレーム目で終了(遅れて余分に歩いた表示では n を少し超えることがある。ちょうどで止めるなら --fixed-dt も付ける)
 ///   --fixed-dt <fps>               deltaTime を 1/fps 秒に固定する(実行のたびに同じ画面になる)
 ///   --screenshot <frame>:<path>    そのフレームの画面を png で保存(複数可)
 ///   --save-scene <frame>:<path>    そのフレームの更新前に World をシーンの JSON で保存(--world <path> で読める)
@@ -69,7 +70,7 @@ public:
 	std::string projectDir;
 	int select = -1;
 	int maxFrames = 0;
-	float fixedDeltaTime = 0.0f; //0 なら実時間
+	float fixedDeltaTime = 0.0f; //0 なら 1/60 秒(遅れたら allowsCatchUp の時だけ余分に歩く)
 	std::string recordPath;
 	std::string replayPath;
 	std::string replayOut;
@@ -115,5 +116,12 @@ public:
 	/// --click か --drag がある(マウスを起動オプションで動かす)
 	/// </summary>
 	inline bool hasScriptedMouse() const { return !clicks.empty() || !drags.empty(); }
+	/// <summary>
+	/// 遅れた時に余分に歩いてよい起動か(--record・--replay・--fixed-dt・--no-wait・--screenshot のどれも無い時だけ true)
+	/// </summary>
+	inline bool allowsCatchUp() const
+	{
+		return recordPath.empty() && replayPath.empty() && fixedDeltaTime <= 0 && !noWait && screenshots.empty();
+	}
 	inline bool shouldQuit(int frame) const { return maxFrames > 0 && frame >= maxFrames; }
 };

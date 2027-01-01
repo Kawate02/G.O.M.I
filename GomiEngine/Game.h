@@ -17,6 +17,7 @@
 
 #include "EventRequest.h"
 #include "DebugOptions.h"
+#include "FixedStep.h"
 #include "Replay.h"
 #include "GameModule.h"
 

@@ -23,6 +23,7 @@ void WorldManager::initialize(const std::string& startScene)
 	if (first.empty()) throw std::runtime_error("no start scene: set \"startScene\" in project.json");
 	currentWorld = createWorld(first);
 	currentScene = first;
+	worldBuildCount++;
 }
 
 void WorldManager::changeWorld(const std::string& scene)
@@ -40,6 +41,7 @@ void WorldManager::changeWorld(const std::string& scene)
 	currentWorld->release();
 	currentWorld = std::move(next);
 	currentScene = scene;
+	worldBuildCount++;
 }
 
 void WorldManager::update(float deltaTime)

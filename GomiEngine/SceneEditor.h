@@ -25,6 +25,7 @@ private:
 	AudioQueue& audioQueue;
 	ResourceStore resources; //World より先に置く(World が参照する)
 	std::unique_ptr<World> currentWorld;
+	int worldBuildCount = 0;
 	Json project;
 	AssetID path;          //空なら未保存の新しいシーン
 	std::function<int(const std::vector<std::string>&, std::string&)> processRunner; //空なら ffmpeg を本物で呼ぶ
@@ -123,6 +124,10 @@ public:
 	bool saveAsPrefab(Entity e, const AssetID& id, std::string& error);
 	inline bool isDirty() const { return dirty; }
 	inline World& world() { return *currentWorld; }
+	/// <summary>
+	/// World を作り直した回数(WorldManager と同じ呼び方)。開く・元に戻す・巻き戻し・再生中のシーンの切り替え・停止のどれでも増える
+	/// </summary>
+	inline int getWorldBuildCount() const { return worldBuildCount; }
 	inline ResourceStore& getResources() { return resources; }
 
 	// ---- Entity

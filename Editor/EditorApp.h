@@ -8,6 +8,7 @@
 #include "SceneEditor.h"
 #include "GameCodeHost.h"
 #include "DebugOptions.h"
+#include "FixedStep.h"
 #include "EditorCamera.h"
 #include "Replay.h"
 
@@ -141,7 +142,7 @@ private:
 	bool problemSeen = true;     //ログを開いたら色を戻す
 	std::unique_ptr<LineCapture> cerrCapture;
 	std::streambuf* originalCerr = nullptr;
-	bool fixedStep = true;       //再生を 1/60 秒固定で進める(毎回同じ結果にする)
+	bool fixedStep = true;       //再生を1表示1歩で進め、遅れても追いつかない(毎回同じ結果にする)
 	bool focusLog = false;
 	bool inspectorPlaying = false; //再生の切り替わりで「実行時の値」を開け閉めする
 	std::vector<std::string> assetFiles;
@@ -176,6 +177,8 @@ private:
 		bool update = false;   //基準を作り直した
 		std::vector<std::string> lines;
 	};
+	FixedStepClock stepClock;    //普通の再生で、遅れた表示に余分に歩く数を決める
+	int knownBuilds = 0;         //最後に見た World を作り直した回数(runSteps が覚え直す)
 	std::optional<ReplayRun> replayRun;
 	std::optional<ReplayRecorder> recorder;
 	int recordLastFrame = 0;

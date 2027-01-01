@@ -1,4 +1,7 @@
 #include "FixedStep.h"
+#include "EventBus.h"
+#include "InputState.h"
+#include "RenderQueue.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,4 +37,25 @@ void FixedStepClock::reset()
 {
 	lag = 0;
 	ignoreNext = true;
+}
+
+int runSteps(int steps, FixedStepClock& clock, int& knownBuilds, InputState& input, RenderQueue& renderQueue, const std::function<int()>& step)
+{
+	for (int i = 0; i < steps; i++)
+	{
+		if (i > 0)
+		{
+			renderQueue.clear(); //描画の命令は歩ごとに積まれるので、最後の歩の分だけ描く
+			EventBus::getInstance().cleanup();
+			input.carryToNextStep();
+		}
+		const int builds = step();
+		if (builds != knownBuilds)
+		{
+			knownBuilds = builds;
+			clock.reset();
+			return i + 1;
+		}
+	}
+	return steps;
 }
