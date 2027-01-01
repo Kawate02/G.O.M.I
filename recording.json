@@ -33,7 +33,7 @@
    ]
   },
   {
-   "what": "倒れても次の周に行かない、HP や位置が戻らない、LOOP が戻ってしまう、起動し直すと続きから始まらない、壊れたセーブで落ちる",
+   "what": "倒れても次の周に行かない、自機の HP・PARRY・位置や、減らしたボスの HP が戻らない、LOOP が戻ってしまう、起動し直すと続きから始まらない、壊れたセーブで落ちる",
    "runs": [
     5,
     7
@@ -96,8 +96,8 @@
    "args": [
     "loop"
    ],
-   "seconds": 14,
-   "about": "静止画5枚。HP 1 → 倒れて LOOP 2 → 起動し直しても LOOP 2 → また倒れて LOOP 3 → 壊れたセーブなら LOOP 1。右はその時のセーブの中身"
+   "seconds": 17,
+   "about": "静止画6枚。攻撃を3回当てて BOSS HP 7 → HP 1・PARRY 1・BOSS HP 7 → 倒れて LOOP 2、HP 3・PARRY 0・BOSS HP 10 に戻る → 起動し直しても LOOP 2 → また倒れて LOOP 3 → 壊れたセーブなら LOOP 1。右はその時のセーブの中身"
   },
   {
    "program": "tests/recordings/boss_replay_stills.py",

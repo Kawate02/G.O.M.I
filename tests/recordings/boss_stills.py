@@ -169,8 +169,9 @@ def listing(saves):
 
 
 LOOP = [
-    ("before", "1周目: 1回受け流し、2回当たって HP 1"),
-    ("next", "もう1回当たって倒れた: LOOP 2。HP・PARRY・位置は頭から"),
+    ("hit", "1周目: 攻撃が3回当たり、BOSS HP 10 → 7"),
+    ("before", "倒れる前: HP 1・PARRY 1・BOSS HP 7"),
+    ("next", "倒れた直後: LOOP 2。HP 3・PARRY 0・BOSS HP 10 に戻った"),
     ("again", "閉じて起動し直した: LOOP 2 から続く"),
     ("third", "そこでまた倒れた: LOOP 3。セーブも 3 に"),
     ("broken", "セーブを途中で切って起動: 落ちずに LOOP 1 から"),
@@ -180,13 +181,16 @@ LOOP = [
 def capture_loop(folder):
     saves, demo = folder / "saves", ROOT / "samples/Demo"
     walk_in, parry = ["--key", "10-54:D"], ["--key", "161:L"]
+    # swing を受けた後に3回攻撃して、ボスの HP も減らしておく(次の周で 10 に戻る所を見せる)
+    first = walk_in + ["--key", "80:J", "--key", "101:J", "--key", "122:J"] + parry
 
     def shot(name, frame, keys):
         play(demo, saves, keys, {frame: name}, folder)
         (folder / f"{name}.txt").write_text(listing(saves), "utf-8")
 
-    shot("before", 340, walk_in + parry)
-    shot("next", 400, walk_in + parry)  # 61・283・388歩目に当たる(166歩目は受け流す)
+    shot("hit", 135, first)
+    shot("before", 340, first)
+    shot("next", 400, first)  # 61・283・388歩目に当たる(166歩目は受け流す)
     shot("again", 5, [])
     shot("third", 295, walk_in)
     file = saves / "save.json"
