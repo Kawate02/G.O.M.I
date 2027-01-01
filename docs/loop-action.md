@@ -11,7 +11,7 @@
 2. JSON に条件や分岐を書かない(区間の数字と名前だけ)
 3. フレーム番号は整数で Component に持つ。Entity を指す状態(当て済みの相手)だけは、`CollisionSystem` と同じく System の `runState`(保存した順の番号)に持つ。Component に Entity を持つと、保存し直した時に番号が変わるため
 4. 3つとも足すだけの機能にする。使わないシーンの動きと、既存の再現テストの基準は変えない
-5. 記録・再生の間は本物のセーブを読み書きしない
+5. 記録と再現テストの間(本体の `--record`・`--replay`、エディタの ● 記録と再現テスト)は本物のセーブを読み書きしない。エディタの普通の ▶ 再生は含まない
 6. 後の段階が段階1を変えずに済むように段階1で守ることは、下の「段階1で先に守ること」に書く
 
 ## 段階1-1 固定ステップ
@@ -293,9 +293,25 @@ inline bool inFrameWindow(const FrameWindow& w, int frame) { return w.from <= fr
 /// 知らない名前・resources.json の間違いはファイル名つきの例外(その時は値を変えない)
 void resetToInitial(std::string_view name);
 template <typename T> void resetToInitial();
+/// 全部を resources.json の初期値にしてから、saved({ 名前: { 項目: 値 } })のうち今も登録されている名前・項目だけ上書きする。
+/// saved の知らない名前・項目と、形の合わない項目は飛ばす(その項目は初期値のまま)。
+/// resources.json の間違いはファイル名つきの例外(その時は値を変えない)。SaveData::load が使う
+void resetToInitialWith(const Json& saved);
+
+// ResourceInfo に足す(add<T> が入れる)
+/// src の中身を dst へ移す(*dst = std::move(*src))。dst の場所は変わらない
+std::function<void(void* dst, void* src)> assign;
 ```
 
 ゲームは「周回で消える型」と「貫通する型」に分けて登録し、周回の頭で消える方だけ `world.getResources().resetToInitial<T>()` で戻す。どちらの型かの印はエンジンに持たない(どれを戻すかはゲームが呼んで決める)。
+
+**実体は作り替えず、中身だけ書き換える**。ゲームの System は `auto& s = world.resource<LoopState>()` を持ったまま、その途中でリセットやロードを呼ぶ。実体を作り替えると `s` が解放済みのメモリを指すため。
+
+- 手順は3つとも同じ。別の所に既定値の実体を作る → そこへ `resources.json` の初期値(と、ロードならセーブの値)を入れる → 間違いが無ければ、今の実体へ `ResourceInfo::assign` で中身を移す。間違いがあれば例外を出し、今の実体には触らない
+- この形にするのは、新しい `resetToInitial(name)`・`resetToInitialWith` と、今ある `reset`(全部を戻す `resetToInitial()` と、エディタの巻き戻し `restorePlayState` が使う)。`reset` もゲームが System の途中で呼べるため。戻った値は今と同じで、変わるのは参照が生きたままになることだけ
+- `restore` と `clear` は今のまま実体を作り替える・消す。呼ぶのはエディタだけで(■ 停止・ゲームのコードの差し替え)、歩と歩の間にしか呼ばれない。だから決まりは「Resource の参照を歩をまたいで持たない(System のメンバーに覚えない)。歩の中では持ったままでよい」
+- `resetToInitialWith` が項目を飛ばす時は、読む前の値(初期値)を取っておき、読めなかった項目にはそれを書き戻す(途中まで読んだ値を残さない)。`restore` をそのまま呼ぶと先に全部が型の既定値になり `resources.json` の初期値が消えるので、`restore` は使わない
+- Resource の型は代入で移せること(`add<T>` で `assign` を作るので、移せない型はコンパイルで分かる)
 
 ### セーブ
 
@@ -308,16 +324,24 @@ public:
 	static SaveData& getInstance();
 	/// 全部の Resource を slot に書く。書けなければ false(元のファイルは残る)
 	bool save(ResourceStore& resources, const std::string& slot = "save");
-	/// resources.json の初期値にしてから、セーブにある名前・項目だけ上書きする。
-	/// None: ファイルが無い。Broken: 読めない・形が違う(どちらも初期値のまま始まる)
+	/// resources.json の初期値にしてから、セーブにある名前・項目だけ上書きする(Resource の実体は作り替えない)。
+	/// None: ファイルが無い。Broken: 読めない・形が違う(どちらも初期値になる)。
+	/// resources.json の間違いはファイル名つきの例外(値は変えず、セーブのファイルにも触らない)
 	SaveLoadResult load(ResourceStore& resources, const std::string& slot = "save");
 	bool exists(const std::string& slot = "save") const;
 	/// slot を消す(はじめから)
 	void erase(const std::string& slot = "save");
 	/// 置き場を変える(テスト・--save-dir)
 	void setDir(const std::filesystem::path& dir);
-	/// true の間はファイルを読み書きせず、メモリの中だけで save・load する(記録・再生の間)
+	/// true の間は save・load・exists・erase の4つともファイルに触らず、メモリの中だけで動く(記録と再現テストの間)。
+	/// 切り替えた時(true→false も false→true も)にメモリの中身を空にする。同じ値を渡した時は何もしない
 	void setMemoryOnly(bool on);
+	bool isMemoryOnly() const;
+	/// メモリの中身を空にする(セーブが1つも無い状態。再現テストを1本始めるたび)
+	void clearMemory();
+	/// メモリの中身を取り出す・戻す({ slot: ファイルと同じ形 })。ファイルには触らない(エディタの巻き戻し)
+	Json memoryState() const;
+	void restoreMemoryState(const Json& state);
 };
 ```
 
@@ -327,17 +351,35 @@ public:
 { "format": 1, "engine": "0.3.0", "resources": { "LoopState": { "day": 12 }, "Persist": { "flowers": [] } } }
 ```
 
-- 置き場: `%LOCALAPPDATA%/GOMI/<project.json の name。無ければプロジェクトのフォルダ名>/`。`--save-dir <フォルダ>` で変えられる。`slot` に使える字は英数字と `_`・`-`
+置き場と名前
+
+- 置き場: `%LOCALAPPDATA%/GOMI/<project.json の name。無ければプロジェクトのフォルダ名>/`。`--save-dir <フォルダ>` で変えられる
+- `name` が無い時はフォルダ名を使うので、フォルダを置き直すとセーブが無いことになり、同じフォルダ名の別のゲームと混ざる。だから置き場を最初に決めた時に、`name` が無ければログに1回だけ知らせる(「project.json に name が無いので、セーブの置き場にフォルダ名を使う」)。エラーにはしない(`name` の無い今のプロジェクトがそのまま動くように)。段階1の見本 `samples/Demo/project.json` には `"name": "Demo"` を書く
+- `name` はフォルダの名前になるので、次のどれかなら `Project` が読んだ時に `project.json: name: 理由` の例外にする(起動の時に分かる): 文字列でない・空・64文字より長い・`\ / : * ? " < > |` か制御文字を含む・頭か末尾が空白か `.`・`.` と `..`・Windows の予約の名前(`CON`・`NUL`・`COM1` など)。日本語の名前は使える。`name` は UTF-8 として扱い、パスにする時は `AssetDatabase.cpp` と同じく `std::filesystem::path(std::u8string(...))` で作る(`std::filesystem::path(std::string)` は Windows の ANSI のコードページで読まれ、文字が化けるため。`u8path` は C++20 で非推奨)。`--save-dir` の値も UTF-8 で同じに作る
+- `slot` に使える字は英数字と `_`・`-`、1〜64文字。それ以外を渡したら4つの関数とも `std::invalid_argument`(コードの間違いなので、黙って別の名前にしない)。メモリだけの間も同じ
+
+書く・読む
+
 - 書く時は `<slot>.json.tmp` に書いてから入れ替える(途中で切れても元のファイルが残る)
-- 読めない・`format` が知っている番号より大きい時は `Broken` を返し、ファイルを `<slot>.broken.json` に名前を変えて残す(次のセーブで上書きしない)
-- 項目が増えた・減った・型が変わった時は、合う項目だけ戻す(`ResourceStore::restore` と同じゆるさ)。無い項目は `resources.json` の初期値
-- 記録・再生の間(`--record`・`--replay`、エディタの記録と再生)は `setMemoryOnly(true)`。始めはセーブが無い状態で、その中で `save` した分は `load` で読める。本物のファイルには触らない
+- 読めない・`format` が知っている番号より大きい時は `Broken` を返し、ファイルの名前を変えて残す(次のセーブで上書きしない)。名前は `<slot>.broken.json`。既にあれば上書きせず `<slot>.broken.2.json`・`.3`…と空いている番号にする(99 まで埋まっていたら 99 を上書き)
+- 名前を変えられなかった時(他のプログラムが開いている等)も `Broken` を返し、その slot を「壊れたファイルが残っている」と覚える。覚えている間の `save` は、先にもう一度名前を変えてみて、それでも変えられなければ書かずに false を返す(壊れたファイルを上書きしない)。覚えはプロセスの中だけ(起動し直した後は `load` が先に呼ばれて、また覚える)
+- 項目が増えた・減った・型が変わった時は、合う項目だけ戻す。無い項目・合わない項目は `resources.json` の初期値(`ResourceStore::resetToInitialWith`)
+- `resources.json` 自体に間違いがある時の `load` は、`resetToInitial` と同じファイル名つきの例外。セーブが壊れているのではないので、`Broken` にはせず、セーブのファイルの名前も変えない(本体は起動の時の `resetToInitial()` で同じ例外が先に出る)
 - 古い `AppData.cpp` の `getSavePath`(`GomiShooting/save.bin` 固定・未使用)は `SaveData` に置き換えて消す
+
+メモリだけの間(記録と再現テスト)
+
+- `setMemoryOnly(true)` の間は `save`・`load`・`exists`・`erase` の4つとも本物のファイルを見ない・触らない。始めはセーブが1つも無い状態で(本物のセーブがあっても `exists` は false・`load` は `None`)、その中で `save` した分は `load`・`exists` で見え、`erase` で消える。再現テストの中で「はじめから」を選んでも本物のセーブは消えない
+- 本体: `--record` か `--replay` がある時、最初のシーンを読む前に `setMemoryOnly(true)`。終わりまでそのまま(1回の起動で流す記録は1本)
+- エディタ: ● 記録の間と、再現テスト(流す・基準を作り直す・全部流す)の間。普通の ▶ 再生は本物のファイルを読み書きする(ゲームと同じに、前に遊んだセーブから試せるように)
+  - 始める時: `startRecording`・`startReplay` が `editor->play()` の直前に `setMemoryOnly(true)` と `clearMemory()` を呼ぶ。続けて何本も流す時も、最初から流し直す時も `startReplay` を通るので、1本ごとに空から始まる
+  - 終える時: 再生そのものを止めた時に `setMemoryOnly(false)`。記録は `finishRecording`、再現テストは `afterReplayFrame` が「再生が止まった」と見て `replayRun` を捨てる所と、`startReplay` が読み込みに失敗して戻る所。再現テストが最後のフレームまで流れた後は一時停止しているだけで、`▶ 再開` で続きを動かせるので、そこではまだ戻さない
+  - 巻き戻し: `SceneEditor::playState()` に `"saves": SaveData::memoryState()` を足し、`restorePlayState` が `restoreMemoryState` で戻す(キーが無い状態は空として戻す)。60フレームごとの覚えにメモリのセーブも入るので、300フレーム目で `save` する記録を100フレーム目へ戻して流し直しても、それより前の `load` は未来のセーブを見ない。確認点の状態の JSON(`checkpointState`)には入れない(既存の基準を変えないため)
 
 ### 触るファイル
 
 - 足す: `GomiEngine/SaveData.h`・`SaveData.cpp`、`tests/SaveDataTest.cpp`
-- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット)、`Game.cpp`・`DebugOptions.cpp`(`--save-dir`、記録・再生で `setMemoryOnly`)、`Editor/EditorApp.cpp`(記録・再生で `setMemoryOnly`)、`Project.h`・`Project.cpp`(`project.json` の `name` を返す口。今は読む所が無い)、`CMakeLists.txt`
+- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット・`resetToInitialWith`・`ResourceInfo::assign`・`reset` を中身の書き換えにする)、`Game.cpp`・`DebugOptions.cpp`(`--save-dir`、`--record`・`--replay` で `setMemoryOnly`)、`Editor/EditorApp.cpp`(記録と再現テストで `setMemoryOnly`・`clearMemory`)、`GomiEngine/SceneEditor.cpp`(`playState`・`restorePlayState` にメモリのセーブ)、`Project.h`・`Project.cpp`(`project.json` の `name` を確かめて返す口。今は読む所が無い)、`samples/Demo/project.json`(`name`)、`tests/GameModuleTest.cpp`・`tests/EditorTest.cpp`(検証)、`CMakeLists.txt`
 - 消す: `GomiEngine/AppData.h`・`AppData.cpp`
 
 ### やらないこと
@@ -346,17 +388,30 @@ public:
 - いつ書くか・セーブの数・自動セーブ(ゲームが `save` を呼ぶ時と `slot` の名前で決める)
 - 暗号化・改ざんの検出・クラウド
 - 一部の型だけ書く口(全部書く。読む側で要らない型をリセットすれば足りる)
+- エディタの普通の ▶ 再生でセーブを分けること(本物を読み書きする。分けたい時は `--save-dir`)
+- `name` を後から変えた時のセーブの引っ越し
 
 ### 検証要項
 
 - 検証: 周回で消える型だけ戻す → その型は `resources.json` の値、貫通する型はそのまま
 - 検証: `resources.json` に間違いがある時に個別リセット → ファイル名つきの例外で、値は変わらない
+- 検証: `auto& s = resources.get<T>()` を持ったまま `resetToInitial<T>()` → `&resources.get<T>()` が `&s` と同じで、`s` が初期値になっている(全部を戻す `reset` と `SaveData::load` の後も同じ)
 - 検証: 花を2つ残してセーブ → 起動し直して読む → 同じ場所に2つ
 - 検証: 途中で切れたセーブを読む → `Broken` が返り、初期値で始まり、落ちない。`<slot>.broken.json` が残る
+- 検証: `<slot>.broken.json` が既にある時にもう一度壊れたセーブを読む → 前の `.broken.json` は中身がそのままで、`<slot>.broken.2.json` ができる
+- 検証: 壊れたセーブの名前を変えられない時(テストでファイルを開いたままにする) → `load` は `Broken`、続く `save` は false で、壊れたファイルの中身はそのまま
 - 検証: `format` が 2 のファイルを読む → `Broken`
 - 検証: 項目を1つ足した型で古いセーブを読む → 足した項目は `resources.json` の値、他はセーブの値
+- 検証: 型が合わない項目(数の所に文字列)があるセーブを読む → その項目だけ `resources.json` の値、他はセーブの値で、`Loaded`
+- 検証: `resources.json` に間違いがある時に `load` → ファイル名つきの例外で、値は変わらず、セーブのファイルは名前も中身もそのまま
+- 検証: `slot` に `../x` を渡す → `save`・`load`・`exists`・`erase` とも `std::invalid_argument`
+- 検証: `project.json` の `name` が `../x`・`A:B`・空 → 読んだ時に `project.json: name` の例外。`name` が日本語 → その名前のフォルダにセーブができる
 - 検証: 再生の前後でセーブのフォルダの中身が同じ(再生の中で `save` を呼んでも)
 - 検証: 再生の中で `save` → `load` → 値が戻る
+- 検証: 本物のセーブがある状態でメモリだけにする → `exists` は false・`load` は `None`。その中で `save` → `erase` → `exists` は false で、本物のファイルは中身がそのまま
+- 検証: メモリだけの間に `save` → `memoryState()` を取る → もう一度 `save`(別の値) → `restoreMemoryState` → `load` で最初の値が戻る
+- 検証(エディタ): 再生中に `playState()` を取る → `save` → `restorePlayState` → `exists` が false(巻き戻すとメモリのセーブも戻る)
+- 検証(エディタ): 再現テストを続けて2本流す(1本目が `save` する) → 2本目の頭で `exists` が false。再生を止めた後は `isMemoryOnly()` が false
 
 ## 段階2・段階3(形の案と段階1との境目)
 
@@ -436,11 +491,12 @@ public:
 
 ### 段階3-2 カメラの端と固定
 
-形の案: シーンに1つ置く Component `CameraBounds`(`min`・`max`。カメラの中心が動ける範囲)。`CameraSystem` が `CameraFollow` で追った後にこの範囲へ収める。
+形の案: シーンに1つ置く Component `CameraBounds`(`min`・`max`。画面に映してよい範囲の両端をワールドの座標で書く)。`CameraSystem` が `CameraFollow` で追った後に、画面がこの範囲から出ないように収める。
 
-- ボス部屋の固定は、`game/` が `CameraBounds` を1点(`min == max`)に書き換える。戻す時は元の数字を書く
+- 2D の `camera.position` はカメラの中心ではなく画面の左上(`CameraSystem.cpp` は「画面の左上を対象 + offset に合わせる」、`Renderer.cpp` は絵の位置から `camera.position` を引く)。だから収める時は画面の大きさで換算する: 各軸で `camera.position` を `min` 以上・`max − 画面の大きさ` 以下にする。範囲が画面より小さい軸は、範囲の真ん中が画面の真ん中に来る位置に固定する
+- ボス部屋の固定は、`game/` が `CameraBounds` を画面と同じ大きさの範囲(部屋の両端)に書き換える。戻す時は元の数字を書く
 - 揺れ・ゆっくり寄る動き・先読みは `game/`(`CameraSystem` の後に `world.getCamera().position` を書く)。2本目のゲームでも同じものを書いたらエンジンに上げるかを考える
-- 画面の大きさ(今は UI が 800x600 前提)はユーザーが決めることのまま。範囲の数字はカメラの中心で書くので、画面の大きさが変わっても形は変わらない
+- 画面の大きさ(今は UI が 800x600 前提)はユーザーが決めることのまま。範囲は映してよい場所そのもので書くので、画面の大きさが変わっても地形に合わせた数字は直さずに済む(画面の大きさを引くのは `CameraSystem`)
 
 段階1との境目: 段階1の見本は1画面でカメラを動かさない。`CameraBounds` が無いシーンは今と同じ。
 
