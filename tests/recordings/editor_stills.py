@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 EDITOR = ROOT / "build/Debug/GomiEditor.exe"
 HOLD = 2.5
+FIRST_HOLD = 5  # 録り始めるまでの間に最初の1枚が終わらないように長く出す
 SIZE = (1280, 800)
 # エディタの窓(1600x900)の中の場所
 TOOLBAR = (0, 30, 360, 56)
@@ -76,11 +77,11 @@ def compose(folder):
     return pages
 
 
-def show(pages):
+def show(pages, title):
     import tkinter
     from PIL import ImageTk
     root = tkinter.Tk()
-    root.title("G.O.M.I エディタの画面の拡大")
+    root.title(title)
     root.resizable(False, False)
     images = [ImageTk.PhotoImage(p) for p in pages]
     label = tkinter.Label(root, image=images[0], borderwidth=0)
@@ -91,24 +92,25 @@ def show(pages):
             root.destroy()
             return
         label.configure(image=images[i])
-        root.after(int(HOLD * 1000), turn, i + 1)
+        root.after(int((HOLD if i else FIRST_HOLD) * 1000), turn, i + 1)
 
     turn(0)
     root.mainloop()
 
 
-def main():
+def run(capture, compose, title, argv):
+    """撮って並べ、窓で順に見せる(--check <dir> なら PNG で書くだけ)。他の録画用の手順からも使う"""
     with tempfile.TemporaryDirectory() as tmp:
         capture(Path(tmp))
         pages = compose(Path(tmp))
-    if len(sys.argv) == 3 and sys.argv[1] == "--check":
-        out = Path(sys.argv[2])
+    if len(argv) == 2 and argv[0] == "--check":
+        out = Path(argv[1])
         out.mkdir(parents=True, exist_ok=True)
         for i, page in enumerate(pages, 1):
             page.save(out / f"{i:02}.png")
     else:
-        show(pages)
+        show(pages, title)
 
 
 if __name__ == "__main__":
-    main()
+    run(capture, compose, "G.O.M.I エディタの画面の拡大", sys.argv[1:])
