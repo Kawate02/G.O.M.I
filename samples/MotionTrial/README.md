@@ -1,6 +1,6 @@
 # MotionTrial — モーションの試作
 
-`docs/loop-action.md` の段階1-2(技のフレーム・区間・当たりを JSON に書く)を `game/` で作ったもの。技の JSON の読み込み・`queryBox`・イベントはエンジンに入ったのでそれを使い、技を進める所(`MotionSystem`)だけが試作のまま。エンジンに `MotionSystem` が入ったらこのフォルダごと消す。
+`docs/loop-action.md` の段階1-2(技のフレーム・区間・当たりを JSON に書く)を `game/` で作ったもの。`MotionSystem` まで全部エンジンに入ったので、今は `game/` に「いつ出すか・当たったら何をするか」だけがある(見本ができるまでの、録画と再現テスト用)。段階1の片付けでこのフォルダごと消す。
 
 - 作ってテストを流す: `samples/MotionTrial/build.sh`(先に本体の Debug ビルドが要る)
 - 再現テスト: `build/Debug` で `GomiEngine.exe --project ../../samples/MotionTrial --replay ../../samples/MotionTrial/tests/replays/slash.json --no-wait`

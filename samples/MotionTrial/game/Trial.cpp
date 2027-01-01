@@ -1,6 +1,33 @@
 // 試作を動かす側(ゲームのコードに当たる): J で slash、K で double(2段)、A・D で向き。
 // 技の数字は assets/motions/ にあり、ここには「いつ出すか」「当たったら何をするか」だけを書く
-#include "Motion.h"
+// 技を進めるのはエンジンの MotionSystem。
+#include "GameCode.h"
+#include "MotionClip.h"
+#include "MotionSystem.h"
+#include "SpriteAnimationSystem.h"
+
+#include <string>
+#include <vector>
+
+/// 今のフレームで出ている箱(向きを返した後)。見えるように描くためだけに、エンジンと同じ計算をする
+static std::vector<Box> activeMotionBoxes(World& world, Entity entity)
+{
+	std::vector<Box> result;
+	auto& cm = world.getComponentManager();
+	const auto& m = cm.getComponentArray<MotionComponent>().getComponent(entity);
+	auto it = m.motions.find(m.motion);
+	const MotionClip* clip = it == m.motions.end() ? nullptr : MotionClip::load(it->second);
+	if (!clip) return result;
+	const Vec3 pos = cm.getComponentArray<TransformComponent>().getComponent(entity).position;
+	for (auto& w : clip->windows)
+	{
+		if (!w.box || !inFrameWindow(w.range, m.frame)) continue;
+		const auto& b = *w.box;
+		Vec3 min(pos.x + (m.flipX ? 2 * m.mirrorX - b[0] - b[2] : b[0]), pos.y + b[1], pos.z);
+		result.push_back({ min, min + Vec3(b[2], b[3], 0) });
+	}
+	return result;
+}
 
 struct TrialControlComponent
 {
@@ -89,7 +116,7 @@ public:
 			std::string s = m.motion.empty() ? "IDLE" : m.motion + "  FRAME " + std::to_string(m.frame);
 			for (const char* w : { "hit", "cancel" }) if (inMotionWindow(world, e, w)) s += std::string("  [") + w + "]";
 			text(s, 400, 160, 28);
-			for (auto& [index, box] : activeMotionBoxes(world, e))
+			for (auto& box : activeMotionBoxes(world, e))
 			{
 				world.getRenderQueue().addCommand({ SpriteRenderCommand{ .assetID = "images/hitbox.png", .position = { box.min.x, box.min.y },
 					.scale = { (box.max.x - box.min.x) / 4, (box.max.y - box.min.y) / 4 }, .key = {.layer = 5, .order = 0, .useCamera = false } } });
