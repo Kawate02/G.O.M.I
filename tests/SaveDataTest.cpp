@@ -444,6 +444,19 @@ static void testProcesses(const fs::path& root)
 	for (size_t at = log.find("frame 130 ok"); at != std::string::npos; at = log.find("frame 130 ok", at + 1)) passed++;
 	CHECK(passed == 3);
 	if (failures) std::cerr << log << std::endl;
+
+	// エディタ: 記録を止めた後・再現テストを止めた後の普通の ▶ は本物のセーブの続きから(初めからだと50歩目にセーブして、本物を上書きする)
+	for (const char* commands : { "--command 5:replay.record --command 40:play.toggle --command 60:play.toggle",
+		"--command 5:replay.run=garden --command 40:play.toggle --command 60:play.toggle" })
+	{
+		CHECK(runExe("GomiEditor.exe", common + "--world Garden --frames 180 " + commands, root / "after.txt") == 0);
+		CHECK(contents(saves) == before);
+	}
+	// エディタ: 再現テストが最後まで流れて止まっている時に始めた記録にも、操作が残る
+	CHECK(runExe("GomiEditor.exe", common + "--world Garden --frames 210 --command 5:replay.run=garden --command 150:replay.record --command 190:play.toggle", root / "record_after.txt") == 0);
+	const std::string recordLog = readText(root / "record_after.txt");
+	CHECK(recordLog.find("操作の記録を始めました") != std::string::npos && recordLog.find("操作の記録を終えました(40 フレーム)") != std::string::npos);
+	if (failures) std::cerr << recordLog << std::endl;
 }
 
 int main()

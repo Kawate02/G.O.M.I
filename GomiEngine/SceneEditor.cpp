@@ -859,6 +859,15 @@ void SceneEditor::stop()
 	paused = false;
 	stepRequested = false;
 	playFrame = 0;
+	//記録・再現テストを止めた時は、作り直す前に本物のセーブへ戻し、シーンを開いた時と同じ順(Resource → initialize)で作り直す。
+	//この World を次の ▶ がそのまま動かすので、セーブが無いと見たまま・読まないままだと、ゲームが初めから始めて本物を上書きする
+	if (SaveData::getInstance().isMemoryOnly())
+	{
+		SaveData::getInstance().setMemoryOnly(false);
+		resources.restore(playResources);
+		rebuild(playSnapshot);
+		return;
+	}
 	rebuild(playSnapshot);
 	resources.restore(playResources);
 }

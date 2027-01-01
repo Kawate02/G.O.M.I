@@ -1937,6 +1937,8 @@ void EditorApp::startRecording()
 {
 	if (!canStartReplay()) return;
 	if (editor->isPlaying()) editor->stop();
+	replayRun.reset(); //最後まで流れて止まっている再現テストが残っていると、ループがそちらだけを進めて何も記録しない
+	replayQueue.clear();
 	//ゲームと同じに、ファイルから読み直したばかりの状態から始める
 	std::string error, path = editor->getPath();
 	if (!openForReplay(path, error))
@@ -1963,6 +1965,7 @@ void EditorApp::finishRecording()
 		for (int i = 2; replayFiles.count(recordName); i++) recordName = pendingRecord.scene + "_" + std::to_string(i);
 		openRecordSave = true;
 	}
+	log("操作の記録を終えました(" + std::to_string(recordLastFrame) + " フレーム)");
 	recorder.reset();
 	SaveData::getInstance().setMemoryOnly(false);
 }
