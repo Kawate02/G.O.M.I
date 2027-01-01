@@ -16,6 +16,12 @@ struct FlowerComponent
 	int index = 0;
 };
 
+/// <summary>セーブがある間だけ見せる絵の Entity の印(ゲームから見た exists()。録画で使う)</summary>
+struct SaveMarkComponent
+{
+	bool saved = false;
+};
+
 class SaveSampleSystem : public ISystem
 {
 public:
@@ -37,8 +43,14 @@ public:
 			if (!SaveData::getInstance().save(world.getResources())) std::cerr << "save failed" << std::endl;
 		}
 
-		//庭の花の数だけ絵を置く(巻き戻しで World に残っている分は数えて、足りない分だけ足す)
 		auto& cm = world.getComponentManager();
+		cm.each<SaveMarkComponent>([&](Entity e) {
+			const bool saved = SaveData::getInstance().exists();
+			cm.getComponentArray<SaveMarkComponent>().getComponent(e).saved = saved;
+			cm.getComponentArray<RendererComponent>().getComponent(e).enable = saved;
+		});
+
+		//庭の花の数だけ絵を置く(巻き戻しで World に残っている分は数えて、足りない分だけ足す)
 		int placed = 0;
 		cm.each<FlowerComponent>([&](Entity) { placed++; });
 		for (int i = placed; i < static_cast<int>(garden.flowers.size()); i++)
@@ -61,6 +73,7 @@ public:
 GOMI_REGISTER
 {
 	components.add<FlowerComponent>("Flower").field("index", &FlowerComponent::index);
+	components.add<SaveMarkComponent>("SaveMark").field("saved", &SaveMarkComponent::saved);
 	systems.add<SaveSampleSystem>("SaveSampleSystem");
 	resources.add<Garden>("Garden").field("day", &Garden::day).field("age", &Garden::age).field("flowers", &Garden::flowers);
 }

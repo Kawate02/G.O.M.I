@@ -86,6 +86,7 @@ def compose(folder):
         page.paste(shot.resize((800, 800 * shot.height // shot.width), Image.LANCZOS), (10, 130))
         draw = ImageDraw.Draw(page)
         draw.text((120, 14), f"{i}/{len(PAGES)} {text}", font=font(34), fill=(255, 190, 90))
+        draw.text((10, 90), "ゲームの画面(白=花 右上の黄色=セーブあり)", font=font(26), fill=(200, 200, 200))
         draw.text((830, 90), "セーブの置き場の中", font=font(26), fill=(200, 200, 200))
         draw.multiline_text((830, 140), (folder / f"{name}.txt").read_text("utf-8"), font=font(28), fill=(255, 255, 255), spacing=12)
         pages.append(page)

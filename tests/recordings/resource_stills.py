@@ -15,17 +15,19 @@ from PIL import Image, ImageDraw
 from editor_stills import EDITOR, ROOT, SCENE, SIZE, font, run
 
 PANEL = (1228, 84, 1600, 284)   # Resource パネル
-STATUS = (0, 879, 180, 899)     # 下の帯(再生中か・フレーム番号)
-COMMANDS = [(10, "window.resources"), (20, "resource.set=PlayerStatus.hp 9"), (40, "resource.reload"),
-            (60, "replay.run=pickup"), (270, "replay.seek=60"), (300, "play.pause"), (440, "play.toggle")]
+STATUS = (0, 879, 180, 899)     # 下の帯の左(再生中か・フレーム番号)
+MESSAGE = (1240, 879, 1600, 899)  # 下の帯の右(最後の警告・お知らせ)
+COMMANDS = [(10, "window.resources"), (20, "resource.set=PlayerStatus.hp 9"), (40, "replay.run=pickup"), (60, "resource.reload"),
+            (80, "replay.run=pickup"), (290, "replay.seek=60"), (320, "play.pause"), (460, "play.toggle")]
 SHOTS = [
     (15, "再生する前: 初期値は hp 3・key 1"),
     (30, "止めたまま hp を 9 に変えた"),
-    (50, "初期値を読み直した: hp が 3 に戻る"),
-    (260, "最後まで流した: トゲで hp 2、拾って gem 3"),
-    (290, "60フレーム目へ巻き戻した: hp 3・gem 1 に戻る"),
-    (430, "もう一度最後まで流した: また hp 2・gem 3"),
-    (460, "停止した: 初期値の hp 3・key 1 に戻る"),
+    (50, "そのまま再現テストを押した: 始まらず hp 9 のまま(右下に警告)"),
+    (70, "初期値を読み直した: hp が 3 に戻る"),
+    (280, "最後まで流した: トゲで hp 2、拾って gem 3"),
+    (310, "60フレーム目へ巻き戻した: hp 3・gem 1 に戻る"),
+    (450, "もう一度最後まで流した: また hp 2・gem 3"),
+    (480, "停止した: 初期値の hp 3・key 1 に戻る"),
 ]
 
 
@@ -46,11 +48,12 @@ def compose(folder):
         page = Image.new("RGB", SIZE, (24, 24, 28))
         page.paste(shot.crop(SCENE).resize((520, 386), Image.LANCZOS), (10, 140))
         page.paste(shot.crop(PANEL).resize((730, 392), Image.LANCZOS), (540, 140))
-        page.paste(shot.crop(STATUS).resize((900, 100), Image.LANCZOS), (10, 640))
+        page.paste(shot.crop(STATUS).resize((540, 60), Image.LANCZOS), (10, 640))
+        page.paste(shot.crop(MESSAGE).resize((720, 40), Image.LANCZOS), (555, 650))
         draw = ImageDraw.Draw(page)
         draw.text((120, 14), f"{i}/{len(SHOTS)} {text}", font=font(34), fill=(255, 190, 90))
         draw.text((540, 90), "エディタの Resource パネル", font=font(26), fill=(200, 200, 200))
-        draw.text((10, 590), "エディタの下の帯(フレーム番号)", font=font(26), fill=(200, 200, 200))
+        draw.text((10, 590), "エディタの下の帯(左: フレーム番号、右: 最後に出た警告。次が出るまで残る)", font=font(26), fill=(200, 200, 200))
         pages.append(page)
     return pages
 

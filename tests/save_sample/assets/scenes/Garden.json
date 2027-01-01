@@ -7,6 +7,14 @@
         "Transform": { "position": [0, 396, 0], "scale": [50, 13, 1] },
         "Renderer": { "path": "images/flower.png", "useCamera": false, "color": [0.25, 0.5, 0.3, 1] }
       }
+    },
+    {
+      "components": {
+        "Name": { "name": "save mark" },
+        "Transform": { "position": [700, 40, 0], "scale": [4, 4, 1] },
+        "Renderer": { "path": "images/flower.png", "useCamera": false, "enable": false, "color": [1, 0.8, 0.2, 1] },
+        "SaveMark": {}
+      }
     }
   ],
   "ui": []
