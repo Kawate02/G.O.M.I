@@ -20,19 +20,37 @@
 
 ### 形
 
-- World に渡す Δt は常に `1.0f / TARGET_FPS`(1/60 秒)。実測の Δt は World に渡さない
+- 普通のプレイで World に渡す Δt は `1.0f / TARGET_FPS`(1/60 秒)。実測の Δt は World に渡さない
 - **1表示につき1歩が基本**。実測の時間を貯めて割る作りにはしない(15.5ms の表示で0歩・次で2歩になり、今は無いカクつきが出るため)
 - 遅れは「実測の経過 − 1/60 秒」を足して貯める(早い表示は引く。0 より下にはしない)。貯めた遅れが1歩ぶん(1/60 秒)以上になった表示だけ、余分に歩いて返す
 - 余分に歩くのは1表示につき `MAX_CATCHUP_STEPS`(初めの値 3)まで。それでも残る遅れは捨てる(早送りにしない)
-- シーンが変わった表示と、起動して最初の表示は、貯めた遅れを 0 に戻す(読み込みで止まった分は追いつかない)
-- 記録(`--record`)・再生(`--replay`)・`--fixed-dt`・`--no-wait` の時は今と同じで、1表示=1歩。追いつかない。だから記録の形(`frame` は歩の番号)も既存の基準も変わらない
+- **読み込みで止まった分は追いつかない**。World を作り直した表示(起動して最初の表示と、シーンを切り替えた表示。死んで同じシーンを頭から始め直す時も)では、その表示の残りの歩をやめて時計を `reset()` する。`reset()` は貯めた遅れを 0 にし、次の `advance` に経過を見させない(必ず 1 を返し、遅れも貯めない)。読み込みは `world.update` の中で起き、かかった時間は「次の表示」の実測の経過に入るので、遅れを 0 にするだけでは次の表示で追いついてしまうため。作った直後の時計も `reset()` の後と同じ
+- World を作り直したかは、`WorldManager`(エディタは `SceneEditor`)が返す「World を作り直した回数」が、ループの覚えている値と変わったかで見る。シーンの名前では見ない(同じシーンへの切り替えを見逃すため)。ループの覚える値は 0 から始め、最初の読み込みで回数が 1 になるので、起動して最初の表示も同じ決まりで `reset()` される(最初の描画で止まった分も追いつかない)。回数は状態の JSON にも巻き戻しの状態にも入れない
+- **追いつかない時**(1表示=1歩。時計は使わない)
+  - 本体: `--record`・`--replay`・`--fixed-dt`・`--no-wait`・`--screenshot` のどれかがある時
+  - エディタ: 記録している間(ボタン・コマンドのどれで始めても)、再現テストを流している間(歩数は今の `replaySteps()` のまま)、「Δt を 1/60 秒に固定」がオンの時、`--fixed-dt` がある時
+  - だから記録の形(`frame` は歩の番号)も既存の基準も変わらない
+- 追いつかない時の Δt は今と同じ決まり。`--fixed-dt <fps>` は 1/fps 秒、再生は記録の `fps` から 1/fps 秒、記録は 1/60 秒(`--fixed-dt` があればそれ)。変わるのは、どれも無い起動(`--no-wait`・`--screenshot` だけ)に、実測の Δt ではなく 1/60 秒が渡ること
+- エディタは再生中だけこの決まりで進める。止めている時は今と同じく実測の Δt を渡す(プレビューとエディタのカメラ用)。歩が進まない表示(止めている・一時停止)では時計を `reset()` する(再開した表示が追いつかないように)
+
+### 1表示の手順(本体)
+
+1. 実測の経過を取り、歩数を決める(追いつかない時は 1、それ以外は `clock.advance(経過)`)
+2. 歩ごとに、歩の番号を 1 増やして次をする
+   1. 2歩目以降は、先に前の歩の後始末をする。音の命令を `audioQueue` に積む(捨てない)、`renderQueue.clear()`(描画の命令は歩ごとに積まれるので、最後の歩の分だけ描く)、`EventBus` の片付け(1表示1歩の時に表示の終わりでしているのと同じ)、`inputState.carryToNextStep()`
+   2. `debug.apply(番号)` と `--save-scene`(番号)を掛けてから `world.update` を呼ぶ
+   3. World を作り直した回数が覚えている値と変わっていたら、値を覚え直し、`clock.reset()` して残りの歩をやめる(切り替えは `world.update` の頭で起き、新しいシーンの最初の1歩は同じ呼び出しの中で済んでいる)
+3. 最後の歩の番号で、描画・スクリーンショット・確認点・`--frames` の終了を見る
+
+歩を回す所(2 の後始末・作り直しの確かめ・残りをやめる)は関数に出し、本体とエディタの普通の再生の両方が使う。窓なしのテストはこの関数を呼ぶ(置き場は `FixedStep.h`・`.cpp`。引数の形は実装で決める)。
 
 ### 入力・記録・描画との関係
 
-- 記録・再生・`debug.apply`・`--save-scene` のフレーム番号は「World の歩の番号」。今は1表示=1歩なので番号は同じ
-- 同じ表示の2歩目以降は、押した瞬間・離した瞬間・マウスの動き・ホイールを消してから渡す(`deltakey = key`、`deltaPosition = 0`、`deltaWheel = 0`)。押しっぱなしは届く。押した瞬間が2回届かないようにするため
-- 描画の命令は歩ごとに積まれるので、余分に歩く前に `renderQueue.clear()` で捨て、最後の歩の分だけ描く。音の命令は捨てない
-- スクリーンショットと確認点は表示の最後の歩の番号で取る(記録・再生では1歩なので今と同じ)
+- 本体(`GomiEngine.exe`)では、記録・再生・`debug.apply`(`--key`・`--click`)・`--save-scene`・`--screenshot`・`--frames` のフレーム番号は「World の歩の番号」。今は1表示=1歩なので番号は同じ
+- エディタの番号は今のまま変えない。記録・再現テストの番号は「再生してから進めた歩の番号」(`getPlayFrame()`)、`debug.apply`・`--screenshot`・`--command`・`--frames` の番号は「画面の表示の番号」(再生していない時も進む)。余分に歩いた表示でも表示の番号は 1 しか進まない
+- 同じ表示の2歩目以降は、押した瞬間・離した瞬間・マウスの動き・ホイールを消してから渡す(`deltakey = key`、`deltaPosition = 0`、`deltaWheel = 0`)。押しっぱなしは届く。押した瞬間が2回届かないようにするため。本体はその後に `debug.apply(その歩の番号)` を掛ける(`--key 31:Z` が余分の歩に当たっても押した瞬間が届く)
+- スクリーンショットは番号の完全一致で撮る(`DebugOptions::screenshotsAt`)ので、余分に歩く表示があると途中の歩を指定した分が撮られない。だから本体は `--screenshot` がある時は追いつかない(指定した歩の画面がそのまま撮れる)。確認点は再生の時だけなので1歩
+- `--frames n` は歩の番号が n 以上になった表示で終わる。追いついた表示では n を超えて終わることがある(ちょうど n 歩で止めたい時は `--fixed-dt` を付ける)
 
 ### 関数の入口
 
@@ -42,27 +60,38 @@ class FixedStepClock
 {
 public:
 	explicit FixedStepClock(double step = 1.0 / TARGET_FPS, int maxCatchUp = MAX_CATCHUP_STEPS);
-	/// 前の表示からの実測の秒を渡し、この表示で World を進める回数(1 〜 1 + maxCatchUp)を返す
+	/// 前の表示からの実測の秒を渡し、この表示で World を進める回数(1 〜 1 + maxCatchUp)を返す。
+	/// 作った直後と reset() の後の最初の1回は、渡された秒を見ずに 1 を返す(遅れも貯めない)
 	int advance(double elapsedSeconds);
-	/// 貯めた遅れを捨てる(シーンの切り替え・止めて待った後)
+	/// 貯めた遅れを捨て、次の advance に経過を見させない(World を作り直した表示・歩が進まなかった表示で呼ぶ)
 	void reset();
 };
 
 // GomiEngine/InputState.h
 /// 同じ表示の2歩目以降に渡す入力にする(押した瞬間・離した瞬間・マウスの動きを消す)
 void InputState::carryToNextStep();
+
+// GomiEngine/WorldManager.h と GomiEngine/SceneEditor.h(同じ名前で両方に足す)
+/// World を作り直した回数。最初の読み込みで 1 になり、同じシーンへの切り替えでも増える。読めずに切り替わらなかった時は増えない。
+/// SceneEditor は rebuild のたびに増やす(元に戻す・巻き戻しでも増える。どれも止まった後なので追いつかなくてよい)
+int getWorldBuildCount() const;
+
+// GomiEngine/DebugOptions.h
+/// 遅れた時に余分に歩いてよい起動か(--record・--replay・--fixed-dt・--no-wait・--screenshot のどれも無い時だけ true)
+bool DebugOptions::allowsCatchUp() const;
 ```
 
 ### 触るファイル
 
 - 足す: `GomiEngine/FixedStep.h`・`FixedStep.cpp`、`tests/FixedStepTest.cpp`
-- 変える: `GomiEngine/Game.cpp`(`run` のループ)、`GomiEngine/InputState.h`、`GomiEngine/Const.h`(`MAX_CATCHUP_STEPS` を足し、`Game.h` にある `TARGET_FPS` をここへ移す)、`Editor/EditorApp.cpp`(再生中の歩数を同じ時計で決める。「Δt を 1/60 秒に固定」は「追いつかない」の意味になる)、`CMakeLists.txt`
+- 変える: `GomiEngine/Game.cpp`(`run` のループ)、`GomiEngine/InputState.h`、`GomiEngine/Const.h`(`MAX_CATCHUP_STEPS` を足し、`Game.h` にある `TARGET_FPS` をここへ移す)、`GomiEngine/WorldManager.h`・`.cpp` と `GomiEngine/SceneEditor.h`・`.cpp`(World を作り直した回数)、`GomiEngine/DebugOptions.h`(`allowsCatchUp`)、`Editor/EditorApp.cpp`(再生中の歩数を同じ時計で決める。「Δt を 1/60 秒に固定」は「追いつかない」の意味になる)、`CMakeLists.txt`
 
 ### やらないこと
 
 - 描画の補間(歩と歩の間の位置を混ぜる)。表示は60に合わせているので要らない
-- 60 以外の歩幅、ゲームごとの歩幅の設定
+- 60 以外の歩幅、ゲームごとの歩幅の設定(`--fixed-dt` と記録の `fps` は今のまま)
 - 記録・再生の間の追いつき
+- 途中の歩のスクリーンショット(余分に歩いた表示の、最後でない歩の画面は描かない)
 
 ### 検証要項
 
@@ -70,7 +99,12 @@ void InputState::carryToNextStep();
 - 検証: `advance(0.0155)` の次に `advance(0.0178)` → どちらも 1(揺れを歩数に写さない)
 - 検証: 1回の表示に 1/30 秒かかる → World は2回進み、押した瞬間の入力は1回だけ届く
 - 検証: 1秒止まる → その表示は 1 + `MAX_CATCHUP_STEPS` 回で止まり、次の表示は 1 回(早送りにならない)
+- 検証: 作った直後の時計に `advance(1.0)` → 1(起動して最初の表示は追いつかない)
+- 検証: `reset()` の直後に `advance(0.15)` → 1、その次の `advance(1/60)` → 1(読み込みの時間を遅れに入れない)
 - 検証: シーンを切り替えた表示 → 読み込みに 150ms かかっても次の表示は 1 回
+- 検証: 同じシーンへ切り替える → World を作り直した回数が 1 増える。無いシーンへ切り替える → 増えない(`WorldManager` と、再生中の `SceneEditor` の両方)
+- 検証: 2歩進むはずの表示の1歩目で同じシーンへ切り替わる → その表示は1歩で終わり、次の表示は経過が 150ms でも 1 回
+- 検証: `--screenshot` だけを付けた起動 → `allowsCatchUp()` が false(`--record`・`--replay`・`--fixed-dt`・`--no-wait` も1つずつ false。どれも無ければ true)
 - 検証: `tools/verify.sh` が基準の更新なしで通る
 
 ## 段階1-2 モーション
