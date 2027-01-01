@@ -2,6 +2,7 @@
 #include "SceneEditor.h"
 #include "ComponentRegistry.h"
 #include "AnimationClip.h"
+#include "MotionClip.h"
 #include "SpriteAnimationComponent.h"
 #include "RendererComponent.h"
 
@@ -560,6 +561,7 @@ SceneEditor::FileCheck SceneEditor::checkFiles()
 	}
 	fileStamps = std::move(now);
 	if (result.changed.empty()) return result;
+	MotionClip::clearCache(); //技の JSON と、読んだ時に覚えたタグのビット(project.json の tags の並びで変わる)を、次に使う時に読み直す
 	//resources.json が外で変わった: 保存していない変更が無ければ読み直す
 	if (!resourcesDirty && std::find(result.changed.begin(), result.changed.end(), ResourceStore::INITIAL_FILE) != result.changed.end())
 	{

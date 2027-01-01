@@ -16,3 +16,4 @@
 #include "LightComponent.h"
 #include "NameComponent.h"
 #include "SpriteAnimationComponent.h"
+#include "MotionComponent.h"

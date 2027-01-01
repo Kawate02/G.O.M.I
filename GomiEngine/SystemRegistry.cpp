@@ -53,6 +53,7 @@ void registerBuiltinSystems()
 	r.add<CollisionSystem>("CollisionSystem");
 	r.add<BackGroundSystem>("BackGroundSystem");
 	r.add<MeshRendererSystem>("MeshRendererSystem");
+	r.add<MotionSystem>("MotionSystem");
 }
 
 SystemRegistry& SystemRegistry::getInstance()

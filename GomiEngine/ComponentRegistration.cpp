@@ -97,6 +97,14 @@ void registerBuiltinComponents()
 		.field("speed", &SpriteAnimationComponent::speed)
 		.field("playing", &SpriteAnimationComponent::playing);
 
+	r.add<MotionComponent>("Motion")
+		.field("motions", &MotionComponent::motions)
+		.runtime("motion", &MotionComponent::motion)
+		.runtime("frame", &MotionComponent::frame)
+		.field("flipX", &MotionComponent::flipX)
+		.field("mirrorX", &MotionComponent::mirrorX)
+		.field("paused", &MotionComponent::paused);
+
 	r.add<MeshRendererComponent>("MeshRenderer")
 		.field("mesh", &MeshRendererComponent::mesh)
 		.field("texture", &MeshRendererComponent::texture)
