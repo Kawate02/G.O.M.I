@@ -1,7 +1,7 @@
 """録画用: 見本のボス戦(samples/Demo の Boss シーン)の技を、1フレームも抜かずに1枚ずつ見せる(recording.json の走りが使う)。
 
 起動するたびに build/Debug/GomiEngine.exe を隠した窓(GOMI_HIDDEN=1)で動かして撮る。数字と区間の名前は全部ゲームの画面に出ている物。
-attack・dodge・parry は1フレーム1.2秒ずつ、chain は技のつなぎと左向きの攻撃を場面ごとに2.5秒ずつ。
+attack・dodge・parry は1フレーム1.05秒ずつ、chain は技のつなぎと左向きの攻撃、walk は技の間に歩くキーを押し続けた時を、場面ごとに2.5秒ずつ。
 
   python tests/recordings/boss_stills.py attack                窓で見せる(録画用)
   python tests/recordings/boss_stills.py attack --check <dir>  窓を出さず、見せる絵を <dir> に PNG で書く
@@ -55,10 +55,33 @@ def chain():
     ]
 
 
+def walk():
+    # 攻撃と受け流しの2フレーム目から、歩くキーを技が終わった後まで押し続ける。その後ボスまで歩き、重なる回避の色を見せる
+    parry, dodge = START + 90, START + 180
+    keys = ["--key", f"{START}:J", "--key", f"{START + 1}-{START + 45}:A",
+            "--key", f"{parry}:L", "--key", f"{parry + 1}-{parry + 80}:D", "--key", f"{dodge}:K"]
+    return keys, [
+        (START, "攻撃の1フレーム目。次から A を押し続ける"),
+        (START + 29, "攻撃の30フレーム目。A を押したままでも動かない"),
+        (START + 44, "攻撃が終わった後。同じ A で左へ歩き出した"),
+        (parry, "受け流しの1フレーム目。次から D を押し続ける"),
+        (parry + 23, "受け流しの24フレーム目。D を押したままでも動かない"),
+        (parry + 38, "受け流しが終わった後。同じ D で右へ歩き出した"),
+        (dodge + 13, "回避の14フレーム目。ボスと重なっても青緑に見える"),
+    ]
+
+
+def left_edge(shot):
+    """自機の左端の x(自機の頭の高さの行で、壁の色でない最初の点)"""
+    wall = shot.getpixel((2, 410))
+    return next(x for x in range(shot.width) if shot.getpixel((x, 410)) != wall)
+
+
 def main(name, rest):
-    keys, shots = chain() if name == "chain" else single(name)
-    if name != "chain":
-        editor_stills.HOLD = 1.2
+    scenes = {"chain": chain, "walk": walk}
+    keys, shots = scenes[name]() if name in scenes else single(name)
+    if name not in scenes:
+        editor_stills.HOLD = 1.05
 
     def capture(folder):
         args = [str(ROOT / "build/Debug/GomiEngine.exe"), "--project", str(ROOT / "samples/Demo"), "--world", "Boss",
@@ -69,9 +92,18 @@ def main(name, rest):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25, check=True)
 
     def compose(folder):
-        pages = []
+        pages, base = [], 0
         for i, (frame, text) in enumerate(shots, 1):
-            shot = Image.open(folder / f"{frame}.png").convert("RGB").crop(CROP)
+            shot = Image.open(folder / f"{frame}.png").convert("RGB")
+            if name == "walk" and i <= 6:  # 技を出した時の左端に線を引き、今の左端の数字と並べる
+                edge = left_edge(shot)
+                if i in (1, 4):
+                    base = edge
+                draw = ImageDraw.Draw(shot)
+                draw.line((base, 330, base, 520), fill=(255, 255, 0), width=1)
+                draw.text((base + 6, 330), f"線: 技を出した時の左端 {base}", font=font(16), fill=(255, 255, 0))
+                draw.text((base + 6, 355), f"今の左端: {edge}", font=font(20), fill=(255, 255, 255))
+            shot = shot.crop(CROP)
             shot = shot.resize((SIZE[1] * shot.width // shot.height - 90, SIZE[1] - 76), Image.LANCZOS)
             page = Image.new("RGB", SIZE, (24, 24, 28))
             page.paste(shot, ((SIZE[0] - shot.width) // 2, 76))
