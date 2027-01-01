@@ -1,0 +1,86 @@
+"""録画用: 見本のボス戦(samples/Demo の Boss シーン)の技を、1フレームも抜かずに1枚ずつ見せる(recording.json の走りが使う)。
+
+起動するたびに build/Debug/GomiEngine.exe を隠した窓(GOMI_HIDDEN=1)で動かして撮る。数字と区間の名前は全部ゲームの画面に出ている物。
+attack・dodge・parry は1フレーム1.2秒ずつ、chain は技のつなぎと左向きの攻撃を場面ごとに2.5秒ずつ。
+
+  python tests/recordings/boss_stills.py attack                窓で見せる(録画用)
+  python tests/recordings/boss_stills.py attack --check <dir>  窓を出さず、見せる絵を <dir> に PNG で書く
+"""
+import json
+import os
+import subprocess
+import sys
+
+from PIL import Image, ImageDraw
+
+import editor_stills
+from editor_stills import ROOT, SIZE, font, run
+
+CROP = (110, 20, 790, 570)
+START = 60  # 技のキーを押す表示(この表示で1フレーム目になる)
+WALK = ["--key", "10-48:D"]  # 攻撃が届く所まで歩く
+NAMES = {"attack": ("攻撃", "J"), "dodge": ("回避", "K"), "parry": ("受け流し", "L")}
+EARLY = 14  # 攻撃の cancel より前に、もう一度 J を押すフレーム
+
+
+def single(name):
+    clip = json.loads((ROOT / f"samples/Demo/assets/motions/{name}.json").read_text(encoding="utf-8"))
+    label, key = NAMES[name]
+    keys = [*(WALK if name == "attack" else []), "--key", f"{START}:{key}"]
+    if name == "attack":
+        keys += ["--key", f"{START + EARLY}:J"]
+    shots = [(START - 5, f"{label}({key})を出す前")]
+    for f in range(1, clip["frames"] + 1):
+        note = f"{label} {f}フレーム目"
+        if name == "attack" and f == EARLY + 1:
+            note += "(Jをもう一度押した。早すぎるので出ない)"
+        shots.append((START + f - 1, note))
+    shots.append((START + clip["frames"] + 2, f"{label}が終わった後"))
+    return keys, shots
+
+
+def chain():
+    # 攻撃の20フレーム目に J を押し直す → その攻撃の20フレーム目に K → 回避でボスを抜け、左を向いて攻撃
+    again, dodge, through = START + 20, START + 40, START + 60
+    left = through + 40
+    keys = [*WALK, "--key", f"{START}:J", "--key", f"{again}:J", "--key", f"{dodge}:K", "--key", f"{through}:K",
+            "--key", f"{left}-{left + 11}:A", "--key", f"{left + 20}:J"]
+    return keys, [
+        (again - 1, "攻撃の20フレーム目(cancel の区間に入った)"),
+        (again, "次のフレームで J: 攻撃が1フレーム目から出直す"),
+        (again + 7, "2回目の攻撃が当たり、HP がもう1減った"),
+        (dodge, "2回目の攻撃の cancel で K: 回避に替わる"),
+        (through + 30, "回避を2回続けて、ボスの右へ抜けた"),
+        (left + 27, "左を向いて攻撃: 箱が左に出て HP が1減った"),
+    ]
+
+
+def main(name, rest):
+    keys, shots = chain() if name == "chain" else single(name)
+    if name != "chain":
+        editor_stills.HOLD = 1.2
+
+    def capture(folder):
+        args = [str(ROOT / "build/Debug/GomiEngine.exe"), "--project", str(ROOT / "samples/Demo"), "--world", "Boss",
+                "--fixed-dt", "60", "--no-wait", *keys, "--frames", str(shots[-1][0] + 5)]
+        for frame, _ in shots:
+            args += ["--screenshot", f"{frame}:{folder / f'{frame}.png'}"]
+        subprocess.run(args, env={**os.environ, "GOMI_HIDDEN": "1"}, creationflags=subprocess.CREATE_NO_WINDOW,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25, check=True)
+
+    def compose(folder):
+        pages = []
+        for i, (frame, text) in enumerate(shots, 1):
+            shot = Image.open(folder / f"{frame}.png").convert("RGB").crop(CROP)
+            shot = shot.resize((SIZE[1] * shot.width // shot.height - 90, SIZE[1] - 76), Image.LANCZOS)
+            page = Image.new("RGB", SIZE, (24, 24, 28))
+            page.paste(shot, ((SIZE[0] - shot.width) // 2, 76))
+            ImageDraw.Draw(page).text((120, 14), f"{i}/{len(shots)} {text}", font=font(34), fill=(255, 190, 90))
+            pages.append(page)
+        return pages
+
+    run(capture, compose, "G.O.M.I 見本のボス戦", rest)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2:])
