@@ -1,34 +1,42 @@
 {
- "about": "技の JSON を読む所・箱で当たりを調べる所・当たりの知らせを、試作のコードからエンジンの部品に移した回。新しく見える物は無い。試作の技が前と同じフレームで当たるかと、当たりを調べる所を共有した既存の「触れたら消える」「壁で止まる」が崩れていないかを見る。絵は仮の四角",
+ "about": "技を1歩に1フレーム進めて当たりを知らせる MotionSystem をエンジンに入れた回。試作のゲームは自前の同じ仕組みを消し、エンジンの物で動く。技が前と同じフレームで当たるか・左向き・2段・途中の切り替え・エディタの Motion の欄を見る。絵は仮の四角",
  "done": [
-  "技の JSON を読んで確かめて覚える MotionClip、区間の FrameWindows、箱で相手を調べる queryBox、技の知らせ MotionEvent・MotionHitEvent をエンジンに足した",
-  "queryBox と共有するため、既存の当たり判定 queryAt の「周りのマスから相手を探す所」を関数に出した(判定の式と返す順は同じ)",
-  "試作 samples/MotionTrial は、自前の読み込み・当たり・知らせを消してエンジンの部品を使う形にした。技を進める所は試作のまま",
-  "間違った JSON のエラーと、queryBox が返す相手・順番は映像に出ないので、窓なしのテストで確かめた"
+  "部品 Motion と MotionSystem、技を出す playMotion・やめる stopMotion・区間の中か聞く inMotionWindow・終わったか聞く isMotionFinished をエンジンに足した",
+  "エディタは、止めている間に技の JSON を直すと次の再生から効く",
+  "試作 samples/MotionTrial から自前の MotionSystem を消した。前に撮った再現テスト2本は基準のまま通った",
+  "double は絵を付けていない技なので、色は前の技の色のまま変わらない(データどおり)。当たった的は20フレーム白く光る",
+  "巻き戻し・読めない JSON・2体に当たる順・600フレームの絵のずれは映像に出ないので、窓なしのテストで確かめた"
  ],
  "risk": [
   {
-   "what": "技の当たりのフレームがずれる(8で当たらない・7で当たる・8〜11の間に2回数える)、赤い箱の位置がずれる",
+   "what": "技の当たりのフレームがずれる(8で当たらない・7で当たる・8〜11の間に2回数える)",
    "runs": [
-    1
+    1,
+    4
    ]
   },
   {
-   "what": "普通の速さで、右・左・2段・出し直しの当たった数が下の数と違う",
+   "what": "左を向いた時に箱が反対側に出ない、2段が2回当たらない、cancel の前に押して切り替わる・区間で切り替わらない",
    "runs": [
     2
    ]
   },
   {
-   "what": "触れたら消える物が消えない・触れる前に消える",
+   "what": "普通の速さで、当たった数が下の数と違う",
    "runs": [
     3
    ]
   },
   {
-   "what": "壁(箱)をすり抜ける・手前で止まる・床に沈む",
+   "what": "エディタの Motion の欄に今の技とフレームが出ない・1コマ送りで1ずつ進まない",
    "runs": [
     4
+   ]
+  },
+  {
+   "what": "Motion を使わない既存のシーンで、触れたら消える物が消えない・触れる前に消える",
+   "runs": [
+    5
    ]
   }
  ],
@@ -47,7 +55,23 @@
    ],
    "file": "samples/MotionTrial/tests/recordings/slow.json",
    "seconds": 45,
-   "about": "1フレーム1秒。約4秒で構え(黄)、FRAME 8 で橙になり赤い箱が出て右の的が HITS 1 / LAST AT 8、FRAME 12 で青に戻り箱が消える。HITS は1のまま。FRAME 22 から [cancel]、最後は IDLE"
+   "about": "1フレーム1秒。FRAME 1 は灰のまま(絵のデータが灰1フレーム)、2から構え(黄)、8 で橙になり赤い箱が出て右の的が HITS 1 / LAST AT 8、12 で青に戻り箱が消える。HITS は1のまま。22 から [cancel]、最後は IDLE"
+  },
+  {
+   "program": "build/Debug/GomiEngine.exe",
+   "args": [
+    "--project",
+    "{project}/samples/MotionTrial",
+    "--replay",
+    "{file}",
+    "--replay-out",
+    "{tmp}",
+    "--replay-hold",
+    "2"
+   ],
+   "file": "samples/MotionTrial/tests/recordings/slow_left.json",
+   "seconds": 53,
+   "about": "1フレーム1秒。左を向き約9秒で左の的 HITS 1。約16秒の FRAME 15 で J を押すが cancel の前なので何も起きない。約24秒の FRAME 22 [cancel] で K を押し double の1へ切り替わる。31秒 HITS 2、37秒 HITS 3。double は絵が無く青のまま。右の的は0のまま"
   },
   {
    "program": "build/Debug/GomiEngine.exe",
@@ -66,27 +90,16 @@
    "about": "いつもの通し(普通の速さ)。4秒 右に1回(HITS 1)→7秒 2段(3)→10秒 左を向いて左の的1→13秒 左2段(3)→16秒 右で出し直しつき2回(5)→20秒 右1(6。途中の押しは効かない)→24秒 左(4)→27秒 右2段(8)"
   },
   {
+   "program": "tests/recordings/motion_stills.py",
+   "args": [],
+   "seconds": 18,
+   "about": "エディタの静止画5枚(1枚目5秒、後は2.5秒ずつ)。右が Motion の欄。再生前→frame 7(黄)→1コマ送りで 8(橙、右の的が白く光る)→11→12(青)。12 でも的が白いのは光が20フレーム続くため"
+  },
+  {
    "program": "tests/recordings/pickup_stills.py",
    "args": [],
    "seconds": 24,
    "about": "触れたら消える物の、触れる前と後の画面の拡大6枚(1枚目5秒、後は2.5秒ずつ)。四角→トゲ(白い点2つ)→四角。奇数枚にある物が次の枚で消える"
-  },
-  {
-   "program": "build/Debug/GomiEngine.exe",
-   "args": [
-    "--project",
-    "{project}/samples/Demo",
-    "--world",
-    "Demo3D",
-    "--frames",
-    "900",
-    "--key",
-    "240-480:W",
-    "--key",
-    "540-780:A"
-   ],
-   "seconds": 20,
-   "about": "壁で止まる。起動から4秒 奥へ歩き、黒い箱の前で止まる(8秒まで押したまま)→9秒 左へ歩き、赤い箱の横で止まる(13秒まで押したまま)"
   }
  ]
 }
