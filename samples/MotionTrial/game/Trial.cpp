@@ -56,7 +56,7 @@ public:
 		auto& cm = world.getComponentManager();
 		auto& motions = cm.getComponentArray<MotionComponent>();
 		auto& targets = cm.getComponentArray<TrialTargetComponent>();
-		for (auto& hit : MotionBus::get().hits)
+		for (auto& hit : world.event().motionHits())
 		{
 			if (!world.alive(hit.other) || !targets.hasComponent(hit.other)) continue;
 			auto& target = targets.getComponent(hit.other);
@@ -64,7 +64,7 @@ public:
 			target.hitFrames.push_back(motions.getComponent(hit.self).frame);
 			target.flash = 20;
 		}
-		for (auto& ev : MotionBus::get().motions)
+		for (auto& ev : world.event().motions())
 		{
 			if (ev.phase == MotionPhase::END) playAnimation(world, ev.self, "idle");
 		}
