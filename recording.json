@@ -127,7 +127,7 @@
     "boss"
    ],
    "seconds": 22,
-   "about": "静止画8枚。エディタで再現テスト boss の場面を行き来し、一時停止した所の Resource パネル。BossRun の hp 3 → 2 → 1 → 倒れて loop 2・hp 3 → 受け流して parries 1 → 最後は parries 3 → 巻き戻すと hp 2・parries 0・loop 1 → 停止で初期値。PlayerStatus はこのシーンでは使わないので hp 3・key 1 のまま。一時停止中にゲームの字と当たりの箱が出ないのは前からの決まり"
+   "about": "静止画8枚。エディタで再現テスト boss の場面へ飛んで一時停止した所。BossRun の hp 3→2→1 → 倒れて loop 2・hp 3 → parries 1 → 3。巻き戻すと hp 2・parries 0・loop 1、停止で初期値。PlayerStatus は使わないシーンなので変わらない。一時停止中にゲームの字と箱が出ないのは前からの決まり"
   }
  ]
 }
