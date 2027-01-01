@@ -131,10 +131,10 @@ bool DebugOptions::allowsCatchUp() const;
 | `windows` | 任意。区間の並び。重なってよい。同じ `name` を2回書いてよい(多段の当たり) |
 | `windows[].name` | 区間の名前。意味は `game/` が決める(`hit`・`cancel`・`invincible` など) |
 | `windows[].from`・`to` | 両端を含む。`1 <= from <= to <= frames` |
-| `windows[].box` | 任意。当たりの箱 `[x, y, 幅, 高さ]`。`Transform.position` からのずれで、`Collision` の箱と同じく角と大きさ。z は見ない(2D) |
+| `windows[].box` | 任意。当たりの箱 `[x, y, 幅, 高さ]`(数4つ。幅と高さは 0 より大きい)。`Transform.position` からのずれで、`Collision` の箱と同じく角と大きさ。z は `Transform.position.z`、厚さは 0(2D はどれも z が 0 なので当たる。`checkAABB` は z も比べるので、z の違う相手には、相手の箱の z の範囲に入っている時だけ当たる) |
 | `windows[].tag` | `box` がある時は必須。箱が持つタグ(`project.json` の `tags`)。当たる相手は `collision_rules.json` の TRIGGER のルールでこのタグと組になっているタグ |
 
-- 知らない項目・`from` が `to` より後・`frames` を超える区間・`box` があって `tag` が無い・知らないタグは、ファイル名つきのエラー(`AnimationClip::parse` と同じ厳しさ)
+- 知らない項目・`from` が `to` より後・`frames` を超える区間・`box` があって `tag` が無い・知らないタグ・`box` が数4つでない・`box` の幅か高さが 0 以下は、ファイル名つきのエラー(`AnimationClip::parse` と同じ厳しさ)。幅が負の箱は調べるマスが1つも無くなり、黙って当たらなくなるので読む時に止める
 - 条件・分岐・次の技の名前は書かない。次に何を出すかは `game/` が決める
 - `box` の数字は `Transform.scale` を掛けた後の大きさで書く(`Collision` と同じ)。絵を3倍で描くなら、絵の上の 60px は 180
 
@@ -158,29 +158,45 @@ struct MotionComponent
 
 シーンの `systems` では `CollisionSystem` の後、`SpriteAnimationSystem` の前、当たりを受けるゲームの System の前に置く。
 
-1. `motion` が空・`paused` なら何もしない
+`Motion` と `Transform` を持つ Entity を Entity の順(`Entity::operator<`。ID → 世代)に1体ずつ、次の手順で進める。
+
+1. `motion` が空なら何もしない。流している技が読めない(`motions` に無い名前・読めないファイル)なら、イベントを出さずに `motion` を空・`frame` を 0 にし、その Entity の当て済みの相手を忘れて終える(`stopMotion` と同じ。下の「技の JSON の読み込み・読み直し・読めない時」)。`paused` なら何もしない
 2. `frame` を 1 進める。1 になった歩は `START` を出し、その Entity の当て済みの相手を全部忘れる(1フレーム目から当たる区間の技を出し直した時にも当たるように)
 3. `frame == from` の区間に `ENTER`、`frame == to + 1`(`to` が `frames` の区間は、終わりの歩)に `EXIT` を出す
 4. `frames` を超えたら `END` を出して `motion` を空にし、`frame` を 0 にして、この歩はここで終える
 5. `clip` があり `SpriteAnimation` を持っていれば、`clip` をその名前、`time` を `(frame - 1 + 0.01) / 60` 秒、`playing` を false にする(絵はフレーム番号から決まる。巻き戻しとヒットストップでずれない)。境目ちょうどの `(frame - 1) / 60` は書かない。`AnimationClip::frameAt` が float で掛け直すので前のコマに丸まることがあり、60fps の絵は64フレーム目、30fps は127フレーム目から1コマずれる
-6. 今のフレームが中にある `box` つきの区間ごとに、箱(`flipX` なら `mirrorX` を軸に返す)で相手を調べ、その区間に入ってからまだ当てていない相手にだけ `MotionHitEvent` を出す。当てた相手は System が覚え、区間を出たら忘れる
+6. 今のフレームが中にある `box` つきの区間ごとに(JSON に書いた順)、箱(`flipX` なら `mirrorX` を軸に返す)で相手を調べ(`queryBox` が返す Entity の順)、その区間に入ってからまだ当てていない相手にだけ `MotionHitEvent` を出す。当てた相手は System が覚え、区間を出たら忘れる
+
+**イベントの並びはこの手順の順で決まる**。`MotionEvent` は、技を出した Entity の順 → その中で `START`、区間を書いた順に `ENTER`・`EXIT`、`END`。`MotionHitEvent` は、技を出した Entity の順 → 区間を書いた順 → 相手の Entity の順。`ComponentArray` の並び(Entity を消すと末尾と入れ替わる)やマスに登録した順を、そのままイベントの順にしない(消した後に巻き戻すと並びが変わるため。`CollisionSystem` が set で揃えているのと同じ理由)
 
 ### 技の終わりと切り替え(試作で分かった動き。このまま仕様にする)
 
 - **技の終わりには、何も流れない歩が1回挟まる**。`frames` フレーム目を見せた次の歩で `END` を出して空にするので、`MotionSystem` より前に動く System(入力を見る所)は、その歩ではまだ流れていると見る。次の技が出るのは早くても `END` の次の歩で、技1つの硬さは `frames + 1` 歩になる。間を空けずにつなげたい技は、`cancel` のような区間を最後のフレームまで書き、`game/` が `inMotionWindow` を見て `playMotion` を呼ぶ
-- **途中で `playMotion`・`stopMotion` を呼ぶと、中にいた区間の `EXIT` も、流していた技の `END` も出ない**(`playMotion` は次の歩に新しい技の `START` が出る)。`ENTER` と `EXIT` が必ず対になるのは、技が最後まで流れた時だけ。「区間の間だけ何かする」(無敵・受け流しなど)は `ENTER` で立てて `EXIT` で下ろす書き方にせず、毎歩 `inMotionWindow` で聞く
+- **途中で `playMotion`・`stopMotion` を呼ぶと、中にいた区間の `EXIT` も、流していた技の `END` も出ない**(新しい技の `START` は、次に `MotionSystem` が動いた時に出る。`MotionSystem` より前に動く System から `playMotion` を呼べば同じ歩、後ろから呼べば次の歩)。`ENTER` と `EXIT` が必ず対になるのは、技が最後まで流れた時だけ。「区間の間だけ何かする」(無敵・受け流しなど)は `ENTER` で立てて `EXIT` で下ろす書き方にせず、毎歩 `inMotionWindow` で聞く
 
 当たりの箱は Entity にしない。箱で直接調べる(Entity を出すと状態の JSON が増え、消し忘れが起きるため)。
+
+### 技の JSON の読み込み・読み直し・読めない時
+
+- **読み込み**: `MotionClip::load(パス)` は読んだ結果をパスごとに覚える(`AnimationClip::load` と同じ。実体は GomiCore に置き、DLL をまたいで1つ)。読めないファイルは `AssetDatabase::warnOnce` で1回ログに出し、読めなかったことも覚える(毎歩読み直さない)。`tag` は読んだ時のビット(`TagSet`)で覚える
+- **読み直し**: `MotionClip::clearCache()` が覚えを全部捨てる。呼ぶ所は2つ
+  - `SceneEditor::checkFiles()` が外で変わったファイルを1つでも見つけた時(`changed` が空でない時。プレハブなどの作り直しより前)。`checkFiles` は `assets/` の下の `.json` 全部と `project.json` を見ているので、技の JSON を直した時にも、`project.json` の `tags` の並びを変えた時(覚えたビットが別のタグを指す)にも効く
+  - `ResourceManager::unloadAll()`(`AnimationClip::clearCache()` の隣)
+- `checkFiles` は再生中は調べない(今の動き)。再生中に直した JSON は、止めた後の次の ▶ から効く。本体(GomiEngine.exe)は起動中に読み直さない
+- **読めない時は、流さないか、空に戻す**(流したまま止まると `isMotionFinished` が false のままになり、ゲームが操作を受け付けなくなるため)
+  - `playMotion` は、読めない技(`load` が `nullptr`)を流さない。知らない名前と同じく、エラーを1回ログに出して今のまま
+  - `MotionSystem` は、流している技が読めなければ空に戻す(上の手順1)。`playMotion` を通らずに `motion` が書かれた時(シーンの JSON・巻き戻し)と、再生中でない間に読み直して壊れた時のため
+  - `inMotionWindow` は false、`isMotionFinished` は空に戻った後 true
 
 ### 関数の入口
 
 ```cpp
 // GomiEngine/MotionSystem.h(ゲームのコードから使うのはこの4つ)
-/// name の技を最初から流す(流している技があれば替える。その技の END・EXIT は出ない)。知らない名前・Motion が無い時はエラーを1回ログに出して今のまま
+/// name の技を最初から流す(流している技があれば替える。その技の END・EXIT は出ない)。知らない名前・読めない技・Motion が無い時はエラーを1回ログに出して今のまま
 void playMotion(World& world, Entity entity, const std::string& name);
 /// 流している技をやめる(END も、中にいた区間の EXIT も出さない)
 void stopMotion(World& world, Entity entity);
-/// 今のフレームが window という名前の区間の中か(キャンセルできるか・無敵かをゲームが聞く)
+/// 今のフレームが window という名前の区間の中か(区間の意味はゲームが決める)。流していない時・読めない時は false
 bool inMotionWindow(World& world, Entity entity, const std::string& window);
 /// 何も流していないか
 bool isMotionFinished(World& world, Entity entity);
@@ -190,21 +206,36 @@ enum class MotionPhase : uint8_t { START, ENTER, EXIT, END };
 struct MotionEvent { Entity self; std::string motion; std::string window; MotionPhase phase; }; //START・END は window が空
 struct MotionHitEvent { Entity self; Entity other; std::string motion; std::string window; };
 
+// GomiEngine/MotionClip.h(技1つぶんの JSON を読んだもの)
+struct MotionClip
+{
+	/// 知らない項目・範囲の間違いは source つきの例外
+	static MotionClip parse(const Json& json, const std::string& source);
+	/// 読んだ結果をパスごとに覚える。読めなければ警告を1回出して nullptr(それも覚える)
+	static const MotionClip* load(const AssetID& path);
+	/// 覚えを全部捨てる(次の load で読み直す)
+	static void clearCache();
+};
+
 // GomiEngine/CollisionContext.h(今の queryAt は Entity 自身の形でしか調べないので、箱を渡せる口を足す)
-/// box と重なる、otherTag を持つ Entity を返す。ignore は結果に入れない
-CollisionHit queryBox(World& world, const Box& box, TagSet otherTag, Entity ignore = {});
+/// box と重なる、otherTag を持つ Entity を Entity の順(ID → 世代)で返す。ignore を渡すと、その Entity は結果に入れない
+/// (「無し」は nullopt。Entity{} は {0,0} で、World が最初に作る本物の Entity と同じなので既定値にしない)
+CollisionHit queryBox(World& world, const Box& box, TagSet otherTag, std::optional<Entity> ignore = std::nullopt);
 
 // GomiEngine/FrameWindows.h(フレームと区間を進める所。段階2の演出と共有する)
 struct FrameWindow { std::string name; int from = 0; int to = 0; };
-/// windows を読んで確かめる(範囲の間違いは source つきの例外)
-std::vector<FrameWindow> parseFrameWindows(const Json& windows, int frames, const std::string& source);
+/// windows を読んで確かめる(範囲の間違いは source つきの例外)。.cpp を足さず inline で .h に置く(複数の .cpp から include しても二重定義にならない)
+inline std::vector<FrameWindow> parseFrameWindows(const Json& windows, int frames, const std::string& source);
 inline bool inFrameWindow(const FrameWindow& w, int frame) { return w.from <= frame && frame <= w.to; }
 ```
+
+- 上のコメントは、そのままヘッダーに写してよい言葉だけで書いてある(共通の決まり1。「キャンセルできるか」のような使い道はこの文書の本文にだけ書き、`GomiEngine/` のコメントには書かない)
+- `queryBox` は調べる所を `queryAt` と共有するが、`queryAt` が返す順(マスに登録した順)は変えない。Entity の順に並べ直すのは `queryBox` の結果だけ(既存の動きを変えない)
 
 ### 触るファイル
 
 - 足す: `GomiEngine/MotionComponent.h`・`MotionClip.h`・`MotionClip.cpp`(JSON を読む・覚える)・`MotionSystem.h`・`MotionSystem.cpp`・`MotionEvent.h`・`FrameWindows.h`、`tests/MotionTest.cpp`、`samples/Demo` のシーン1つと `assets/motions/`・再現テスト
-- 変える: `GomiEngine/CollisionContext.h`・`.cpp`(`queryBox`。`queryAt` の中の調べる所を共有する)、`WorldEventBus.h`(イベント2つ)、`ComponentRegistration.cpp`、`SystemRegistry.cpp`、`ComponentType.h`、`CMakeLists.txt`
+- 変える: `GomiEngine/CollisionContext.h`・`.cpp`(`queryBox`。`queryAt` の中の調べる所を共有する)、`WorldEventBus.h`(イベント2つ)、`ComponentRegistration.cpp`、`SystemRegistry.cpp`、`ComponentType.h`、`SceneEditor.cpp`(`checkFiles` から `MotionClip::clearCache()`)、`ResourceManager.cpp`(`unloadAll` から同じ)、`CMakeLists.txt`
 
 ### やらないこと
 
@@ -213,6 +244,8 @@ inline bool inFrameWindow(const FrameWindow& w, int frame) { return w.from <= fr
 - 当たった後の処理(ダメージ・ノックバック・無敵で捨てる)。`MotionHitEvent` を受けた `game/` が書く
 - 先行入力・キャンセルの決まり。`game/` が `inMotionWindow` を見て `playMotion` を呼ぶ
 - エディタでの区間の編集画面(JSON を手で書く)
+- コマ送りの JSON(`AnimationClip`)を外で直した時の読み直し。今も読み直さない既存の動きで、ここでは変えない(読み直すのは技の JSON だけ)
+- 巻き戻しをまたいで Entity の順を完全に同じにすること。状態の JSON は同じプレハブの配置の仲間をまとめて書くので、消した番号を使い回して仲間の番号が離れた後に巻き戻すと、仲間でない Entity との前後が入れ替わることがある。`CollisionSystem` のイベントと同じ今の限界で、段階1では直さない(頭から流す再現テストには関係しない)
 
 ### 検証要項
 
@@ -225,15 +258,24 @@ inline bool inFrameWindow(const FrameWindow& w, int frame) { return w.from <= fr
 - 検証: 60fps の絵の技を 600 フレーム流す → 毎歩、絵のコマがフレーム番号と同じ(64フレーム目でずれない)
 - 検証: `frames` が 32 の技が終わった次の歩に押す → 新しい技の 1 フレーム目は、前の技の 32 フレーム目から数えて 2 歩後
 - 検証: `cancel` が 22〜32 の技の 32 フレーム目に次の技を出す → 次の歩が新しい技の 1 フレーム目(空の歩が挟まらない)
-- 検証: hit の区間の中で `playMotion` で別の技に替える → `EXIT` も `END` も出ず、次の歩に新しい技の `START` が出て、`inMotionWindow(…, "hit")` は false
+- 検証: hit の区間の中で `playMotion` で別の技に替える → `EXIT` も `END` も出ず、次に `MotionSystem` が動いた時に新しい技の `START` が出て(`MotionSystem` より前の System から呼べば同じ歩、後ろから呼べば次の歩)、`inMotionWindow(…, "hit")` は false
 - 検証: 1フレーム目から当たる区間の技を、当てた直後に出し直す → もう一度当たる
-- 検証: `from` が `to` より後・`frames` を超える区間・知らない項目・`box` があって `tag` が無い → ファイル名つきのエラー
+- 検証: `from` が `to` より後・`frames` を超える区間・知らない項目・`box` があって `tag` が無い・`box` の幅が -10・`box` の高さが 0・`box` の数が3つ → ファイル名つきのエラー
+- 検証: 1つの箱が的2体に重なる → `MotionHitEvent` が相手の Entity の順に2つ出る。的より前に作った Entity を1体消してから(`ComponentArray` の並びを変えてから)出しても、技の途中へ巻き戻して流し直しても、同じ順
+- 検証: `Motion` を持つ2体が同じ歩に技を出す → `MotionEvent` の `START` が Entity の順に並ぶ
+- 検証: `queryBox` を `ignore` なしで呼ぶ → World が最初に作った Entity(`{0,0}`)も結果に入る。`ignore` に渡した Entity は入らない
+- 検証: 的(箱の厚さ 0)の `Transform` の z を 5 にする(技を出す側は 0)→ 当たらない。同じ z に戻す → 当たる
+- 検証: `SceneEditor` を止めている間に技の JSON の `from` を 8 から 10 に書き換え、`checkFiles` の後に再生 → 8フレーム目は当たらず、10フレーム目に当たる
+- 検証: `project.json` の `tags` の並びを入れ替えて `checkFiles` の後に再生 → 箱は名前どおりのタグの相手に当たる
+- 検証: 読めない JSON の技を `playMotion` → 流れず、`isMotionFinished` は true のまま
+- 検証: 流している技の JSON を読めない中身にして `MotionClip::clearCache()` → 次の歩で `motion` が空・`frame` が 0 になり、`END` は出ず、`isMotionFinished` が true
 - 検証: `Motion` を持つ Entity が無い既存のシーン → 状態の JSON が変わらない(`tools/verify.sh` が基準の更新なしで通る)
-- 検証: `GomiEngine/` を「無敵・受け流し・周回」で grep → 出てこない
+- 検証: `GomiEngine/` を「無敵・受け流し・周回」で grep → 出てこない(コメントも含む)
+- 検証: `samples/MotionTrial` を消した後、リポジトリの頭の `recording.json` が指す走りのファイルが全部ある
 
 ### 試作(game/ だけ)で確かめたこと
 
-0.2.2 のエンジンを変えずに `samples/MotionTrial` で作り、テストと再現テスト2本で確かめた(数字は知見DBの「G.O.M.Iのモーションをgameだけで試作して分かったこと」)。`MotionSystem` がエンジンに入ったら `samples/MotionTrial` ごと消す。
+0.2.2 のエンジンを変えずに `samples/MotionTrial` で作り、テストと再現テスト2本で確かめた(数字は知見DBの「G.O.M.Iのモーションをgameだけで試作して分かったこと」)。`MotionSystem` がエンジンに入ったら `samples/MotionTrial` ごと消す。リポジトリの頭の `recording.json` は走り3本とも `samples/MotionTrial/tests/recordings/` を指しているので、同じ時に見本(`samples/Demo`)の走りへ書き換える(指す走りが無くなるなら `recording.json` も消す)。
 
 - JSON の 8〜11 と当たりの出たフレームが一致した。7フレーム目は当たらず、8フレーム目に1回、同じ名前の区間2つなら2回
 - 当て済みの相手を System の `runState` に持つ形で、1〜14フレーム目のどこへ巻き戻しても、その後の状態が全部同じ。`runState` を捨てて戻すと2回当たるので、`runState` は要る
