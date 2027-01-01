@@ -1926,9 +1926,12 @@ bool EditorApp::canStartReplay(std::string* reason) const
 //開くと System の initialize が動くので、どちらも先に決める(Resource には、止めている間に開いた時の initialize が読んだ本物のセーブの値が残っていることがある)
 bool EditorApp::openForReplay(const std::string& scene, std::string& error)
 {
+	const Json values = editor->getResources().save();
 	SaveData::getInstance().setMemoryOnly(true);
 	SaveData::getInstance().clearMemory();
 	if (editor->loadResources(error) && editor->open(scene, error)) return true;
+	//World は前のままなので、Resource も前の値に戻す(初期値のままだと、次の ▶ が初めから始まって本物のセーブを上書きする)
+	editor->getResources().restore(values);
 	SaveData::getInstance().setMemoryOnly(false);
 	return false;
 }
