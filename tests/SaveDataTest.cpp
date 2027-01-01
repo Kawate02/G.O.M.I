@@ -398,6 +398,8 @@ static void testProcesses(const fs::path& root)
 	// 普通に起動すると書く(下の「変わらない」が、ゲームが書いていないせいではないことを見る)
 	CHECK(runExe("GomiEngine.exe", common + "--frames 60 --no-wait", root / "play.txt") == 0);
 	CHECK(fs::exists(saves / "save.json"));
+	// セーブのファイルには omitDefault の項目も全部書く
+	CHECK(Json::parse(readText(saves / "save.json")).at("resources").at("Tally") == Json::parse(R"({ "saves": 1, "goal": 3 })"));
 
 	// 花が1つの別のセーブを置く。再生がこれを読めば花の数が変わる
 	writeText(saves / "save.json", R"({ "format": 1, "engine": "0.0.1", "resources": { "Garden": { "day": 5, "age": 100, "flowers": [[9, 9]] } } })");
@@ -407,22 +409,30 @@ static void testProcesses(const fs::path& root)
 	const std::string recordArg = "\"" + record.string() + "\"";
 	CHECK(runExe("GomiEngine.exe", common + "--frames 130 --no-wait --record " + recordArg, root / "record.txt") == 0);
 	CHECK(contents(saves) == before);
+	// セーブする前(30)と後(130)を確認点にする
+	Json recorded = Json::parse(readText(record));
+	recorded["checkpoints"] = { 30, 130 };
+	writeText(record, recorded.dump(1));
 	const std::string replay = common + "--no-wait --replay " + recordArg;
 	CHECK(runExe("GomiEngine.exe", replay + " --replay-update", root / "update.txt") == 0);
 	CHECK(contents(saves) == before);
 	CHECK(runExe("GomiEngine.exe", replay, root / "replay.txt") == 0);
 	CHECK(contents(saves) == before);
 	// 基準の最後の状態は、本物のセーブ(花1つ)でなく、初めから植えた花2つ
-	bool planted = false;
+	// 確認点の状態には、omitDefault だけの型(Tally)は初期値のままの間は出ず、変わった項目だけ出る
+	bool planted = false, omitted = false, tallied = false;
 	for (auto& entry : fs::recursive_directory_iterator(project / "tests/replays/garden"))
 	{
 		if (entry.path().extension() != ".json") continue;
 		const Json state = Json::parse(readText(entry.path()));
+		if (state.at("frame") == 30) omitted = state.at("resources").contains("Garden") && !state.at("resources").contains("Tally");
 		if (state.at("frame") != 130) continue;
+		tallied = state.at("resources").at("Tally") == Json::parse(R"({ "saves": 1 })");
 		const Json& garden = state.at("resources").at("Garden");
 		planted = garden.at("day") == 12 && garden.at("flowers").size() == 2;
 	}
 	CHECK(planted);
+	CHECK(omitted && tallied);
 
 	// エディタ: 流す → 途中(60フレーム目。セーブの後)へ戻す → 頭の方へ戻して最初から流し直す → 止める
 	const std::string editorArgs = common + "--world Garden --frames 395 --command 5:replay.run=garden --command 155:replay.seek=60 --command 165:play.pause --command 245:replay.seek=10 --command 260:play.pause";

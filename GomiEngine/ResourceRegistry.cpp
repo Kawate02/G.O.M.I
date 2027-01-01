@@ -167,3 +167,24 @@ Json ResourceStore::save()
 	for (auto& info : ResourceRegistry::getInstance().all()) j[info.name] = info.toJson(slot(info));
 	return j;
 }
+
+Json ResourceStore::saveForCheckpoint()
+{
+	Json j = save();
+	Values initial;
+	try { initial = buildInitial(); }
+	catch (const std::exception&) { return j; } //初期値が分からない。全部書いて、基準との差として見える側に倒す
+	for (auto& info : ResourceRegistry::getInstance().all())
+	{
+		Json& fields = j[info.name];
+		bool omitted = false;
+		for (auto& f : info.fields)
+		{
+			if (!f.omitDefault || fields[f.name] != f.save(initial.at(info.type).get())) continue;
+			fields.erase(f.name);
+			omitted = true;
+		}
+		if (omitted && fields.empty()) j.erase(info.name);
+	}
+	return j;
+}

@@ -130,6 +130,12 @@ public:
 	void restore(const Json& state);
 	/// <summary>登録順に { 名前: { 全項目 } }。何も登録されていなければ空のオブジェクト</summary>
 	Json save();
+	/// <summary>
+	/// 確認点の状態の JSON 用。save() と同じ形だが、omitDefault() の項目が resources.json の初期値(書いていない項目は既定値)のままなら書かず、
+	/// それで1つも項目が残らない型は型ごと書かない(後から足した Resource で、使わないシーンの基準を変えないため)。
+	/// resources.json が読めない時は例外にせず全部書く。読み戻す所(セーブ・巻き戻し)には使わない
+	/// </summary>
+	Json saveForCheckpoint();
 	/// <summary>値を全部消す(ゲームの DLL を外す前。値の型の関数が DLL の中にあるため)</summary>
 	inline void clear() { values.clear(); }
 };

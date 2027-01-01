@@ -135,7 +135,7 @@ int Game::run()
 		}
 		if (replayCheck && replayPlayer->getReplay().isCheckpoint(totalFrames))
 		{
-			Json state = checkpointState(world.getCurrentScene(), totalFrames, SceneLoader::save(world.getWorld()), resources.save());
+			Json state = checkpointState(world.getCurrentScene(), totalFrames, SceneLoader::save(world.getWorld()), resources.saveForCheckpoint());
 			replayCheck->checkpoint(totalFrames, state, [&](const std::string& path) { return drawer->captureScreen(path); });
 		}
 		drawer->present();

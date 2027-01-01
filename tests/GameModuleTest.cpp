@@ -161,6 +161,97 @@ static void testResourceReset()
 	if (!previousRoot.empty()) db.setRoot(previousRoot);
 }
 
+/// <summary>後から足した Resource の見本(全部の項目が omitDefault)</summary>
+struct TestRunState
+{
+	int loops = 0;
+	int lives = 3;
+	std::vector<std::string> log;
+};
+
+/// <summary>omitDefault の項目と、付いていない項目が混ざった型</summary>
+struct TestMixedState
+{
+	int always = 1;
+	int added = 2;
+};
+
+// 確認点の状態の JSON: omitDefault の項目は resources.json の初期値のままなら書かない。save() はいつも全部書く
+static void testSaveForCheckpoint()
+{
+	auto& registry = ResourceRegistry::getInstance();
+	auto& db = AssetDatabase::getInstance();
+	registry.add<TestKeepState>("TestKeepState")
+		.field("loops", &TestKeepState::loops)
+		.field("log", &TestKeepState::log);
+	registry.add<TestRunState>("TestRunState")
+		.field("loops", &TestRunState::loops).omitDefault()
+		.field("lives", &TestRunState::lives).omitDefault()
+		.field("log", &TestRunState::log).omitDefault();
+	registry.add<TestMixedState>("TestMixedState")
+		.field("always", &TestMixedState::always)
+		.field("added", &TestMixedState::added).omitDefault();
+	const auto previousRoot = db.getRoot();
+	const auto folder = GameModule::exeDir() / "resource-checkpoint-test";
+	std::filesystem::create_directories(folder);
+	db.setRoot(folder);
+	// lives は型の既定値(3)と違う初期値
+	db.writeJson(ResourceStore::INITIAL_FILE, Json::parse(R"({ "TestRunState": { "lives": 5 } })"));
+	{
+		ResourceStore resources;
+		resources.resetToInitial();
+		auto& run = resources.get<TestRunState>();
+		auto& keep = resources.get<TestKeepState>();
+		auto& mixed = resources.get<TestMixedState>();
+
+		// 初期値のまま: 型ごと書かない。付いていない項目はいつも書く
+		const Json initial = resources.save();
+		CHECK(initial["TestRunState"] == Json::parse(R"({ "loops": 0, "lives": 5, "log": [] })"));
+		CHECK(initial["TestMixedState"] == Json::parse(R"({ "always": 1, "added": 2 })"));
+		CHECK(resources.saveForCheckpoint() == Json::parse(R"({ "TestKeepState": { "loops": 0, "log": [] }, "TestMixedState": { "always": 1 } })"));
+
+		// 1項目を変える: その項目だけ出る。save() は全項目
+		run.loops = 2;
+		CHECK(resources.saveForCheckpoint()["TestRunState"] == Json::parse(R"({ "loops": 2 })"));
+		CHECK(resources.save()["TestRunState"] == Json::parse(R"({ "loops": 2, "lives": 5, "log": [] })"));
+		run.loops = 0;
+		run.log = { "a" };
+		CHECK(resources.saveForCheckpoint()["TestRunState"] == Json::parse(R"({ "log": ["a"] })"));
+		run.log.clear();
+		mixed.added = 4;
+		CHECK(resources.saveForCheckpoint()["TestMixedState"] == Json::parse(R"({ "always": 1, "added": 4 })"));
+		mixed.added = 2;
+
+		// 比べる相手は resources.json の初期値。型の既定値と同じでも、初期値と違えば出る
+		run.lives = 3;
+		CHECK(resources.saveForCheckpoint()["TestRunState"] == Json::parse(R"({ "lives": 3 })"));
+		run.lives = 5;
+		CHECK(!resources.saveForCheckpoint().contains("TestRunState"));
+
+		// 付いていない項目だけの型は save() と同じ
+		CHECK(resources.saveForCheckpoint()["TestKeepState"] == resources.save()["TestKeepState"]);
+		keep.loops = 6;
+		keep.log = { "b" };
+		CHECK(resources.saveForCheckpoint()["TestKeepState"] == resources.save()["TestKeepState"]);
+
+		// 呼んでも値も参照も変わらない
+		CHECK(&resources.get<TestRunState>() == &run && run.lives == 5 && keep.loops == 6);
+
+		// resources.json が読めない時は全部書く
+		for (const char* text : { R"({ "TestRunState": { "lives": "bad" } })", R"({ "Nope": {} })", R"({ "TestRunState": )" })
+		{
+			{ std::ofstream(db.resolve(ResourceStore::INITIAL_FILE)) << text; }
+			CHECK(resources.saveForCheckpoint() == resources.save());
+		}
+		// 無ければ型の既定値と比べる
+		std::filesystem::remove(db.resolve(ResourceStore::INITIAL_FILE));
+		CHECK(resources.saveForCheckpoint()["TestRunState"] == Json::parse(R"({ "lives": 5 })"));
+	}
+	registry.truncate(0);
+	std::filesystem::remove_all(folder);
+	if (!previousRoot.empty()) db.setRoot(previousRoot);
+}
+
 static int hpOf(World& world)
 {
 	return SceneLoader::componentsOf(world, world.getEntities()[0])["SampleHp"]["hp"].get<int>();
@@ -226,6 +317,7 @@ int main()
 	}
 
 	testResourceReset();
+	testSaveForCheckpoint();
 
 	// 組み込みと同じ名前は登録できない
 	CHECK(components.find("Transform") != nullptr);

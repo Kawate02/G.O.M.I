@@ -10,6 +10,13 @@ struct Garden
 	std::vector<Vec2> flowers;
 };
 
+/// <summary>後から足した Resource の見本。全部の項目が omitDefault なので、初期値のままの間は再現テストの基準に出ない</summary>
+struct Tally
+{
+	int saves = 0; //セーブした回数
+	int goal = 0;  //resources.json で 3 にしてある(比べる相手が型の既定値でないことを見る)
+};
+
 /// <summary>花の絵の Entity の印</summary>
 struct FlowerComponent
 {
@@ -40,6 +47,7 @@ public:
 		if (garden.age == 50)
 		{
 			garden.day = 12;
+			world.resource<Tally>().saves++;
 			if (!SaveData::getInstance().save(world.getResources())) std::cerr << "save failed" << std::endl;
 		}
 
@@ -76,4 +84,5 @@ GOMI_REGISTER
 	components.add<SaveMarkComponent>("SaveMark").field("saved", &SaveMarkComponent::saved);
 	systems.add<SaveSampleSystem>("SaveSampleSystem");
 	resources.add<Garden>("Garden").field("day", &Garden::day).field("age", &Garden::age).field("flowers", &Garden::flowers);
+	resources.add<Tally>("Tally").field("saves", &Tally::saves).omitDefault().field("goal", &Tally::goal).omitDefault();
 }
