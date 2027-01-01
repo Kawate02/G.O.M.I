@@ -4,7 +4,8 @@
 attack・dodge・parry は1フレーム1.05秒ずつ、chain は技のつなぎと左向きの攻撃、walk は技の間に歩くキーを押し続けた時を、場面ごとに2.5秒ずつ。
 この5つは自機だけを見せるので、ボスが技を出さないようにした写しで撮る。
 evade(ボスの stab を回避)・guard(ボスの swing を受け流す)は1フレーム1.05秒ずつ、boss はボスの技2つ、loop は倒れて次の周へ行き、
-起動し直しても続く所を、場面ごとに2.5秒ずつ。セーブは一時フォルダに書く(本物のセーブには触らない)。
+起動し直しても続く所を、場面ごとに2.5秒ずつ。miss は回避・受け流しの区間の1フレーム外で stab が当たる所を、当たる前と当たった歩の2枚ずつ。
+セーブは一時フォルダに書く(本物のセーブには触らない)。
 
   python tests/recordings/boss_stills.py attack                窓で見せる(録画用)
   python tests/recordings/boss_stills.py attack --check <dir>  窓を出さず、見せる絵を <dir> に PNG で書く
@@ -107,6 +108,27 @@ def boss():
     ]
 
 
+# 歩かずにいると stab が当たり始めるのは166歩目。その歩が区間の1フレーム外になるように押す(キー, 当たる歩のフレーム, 説明)
+MISS_HIT = 166
+MISS = [
+    ("K", 3, "回避 3フレーム目(evade は4から)"),
+    ("K", 16, "回避 16フレーム目(evade は15まで)"),
+    ("L", 2, "受け流し 2フレーム目(parry は3から)"),
+    ("L", 11, "受け流し 11フレーム目(parry は10まで)"),
+]
+
+
+def miss_shots():
+    return [(f"{i}-{frame}", text) for i, (_, f, label) in enumerate(MISS)
+            for frame, text in ((MISS_HIT - 1, f"次が{label}。まだ HP 3"), (MISS_HIT, f"{label}に当たる: HP 2"))]
+
+
+def capture_miss(folder):
+    for i, (key, f, _) in enumerate(MISS):
+        play(ROOT / "samples/Demo", folder / "saves", ["--key", f"{MISS_HIT - f + 1}:{key}"],
+             {frame: f"{i}-{frame}" for frame in (MISS_HIT - 1, MISS_HIT)}, folder)
+
+
 def quiet(work):
     """ボスが技を出さない見本の写し(自機の技だけを見せる走り用)。写す先は build/ の下(%TEMP% に置いた見本は開かない決まり)"""
     project = Path(work) / "project"
@@ -198,11 +220,16 @@ def main(name, rest):
         run(capture_loop, compose_loop, "G.O.M.I 見本のボス戦の周回", rest)
         return
     scenes = {"chain": chain, "walk": walk, "evade": evade, "guard": guard, "boss": boss}
-    keys, shots = scenes[name]() if name in scenes else single(name)
-    if name not in ("chain", "walk", "boss"):
+    if name == "miss":
+        keys, shots = [], miss_shots()
+    else:
+        keys, shots = scenes[name]() if name in scenes else single(name)
+    if name not in ("chain", "walk", "boss", "miss"):
         editor_stills.HOLD = 1.05
 
     def capture(folder):
+        if name == "miss":
+            return capture_miss(folder)
         with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="boss-") as work:
             project = ROOT / "samples/Demo" if name in ("evade", "guard", "boss") else quiet(work)
             play(project, folder / "saves", keys, {frame: str(frame) for frame, _ in shots}, folder)
