@@ -27,7 +27,7 @@ from save_stills import ENGINE, listing
 
 PANEL = (1228, 84, 1600, 404)   # Resource パネル
 STATUS = (0, 879, 200, 899)     # 下の帯の左(再生中か・フレーム番号)
-POPUP = (605, 365, 995, 535)     # 記録を保存する小窓(最後の1枚だけ、ゲームの画面の上に拡大して重ねる)
+POPUP = (605, 365, 995, 535)     # 記録を保存する小窓(最後の1枚だけ、ゲームの画面の代わりに拡大して見せる)
 COMMANDS = [(10, "window.resources"), (40, "replay.run=garden"), (44, "play.pause"), (60, "play.pause"),
             (232, "resource.set=Tally.goal 9"), (240, "replay.seek=75"), (280, "play.pause"),
             (385, "resource.set=Tally.goal 9"), (400, "play.toggle"), (430, "play.toggle"), (530, "play.toggle"),
@@ -89,14 +89,16 @@ def compose(folder):
     for i, (frame, text) in enumerate(SHOTS, 1):
         shot = Image.open(folder / f"{frame}.png").convert("RGB")
         page = Image.new("RGB", SIZE, (24, 24, 28))
-        page.paste(shot.crop(SCENE).resize((620, 461), Image.LANCZOS), (10, 140))
-        if i == len(SHOTS):
+        last = i == len(SHOTS)
+        if not last:
+            page.paste(shot.crop(SCENE).resize((620, 461), Image.LANCZOS), (10, 140))
+        if last:
             page.paste(shot.crop(POPUP).resize((620, 270), Image.LANCZOS), (10, 140))
         page.paste(shot.crop(PANEL).resize((558, 480), Image.LANCZOS), (645, 130))
         page.paste(shot.crop(STATUS).resize((620, 62), Image.LANCZOS), (10, 680))
         draw = ImageDraw.Draw(page)
         draw.text((120, 14), f"{i}/{len(SHOTS)} {text}", font=font(34), fill=(255, 190, 90))
-        draw.text((10, 90), "ゲームの画面(白=花 右上の黄色=セーブあり)", font=font(26), fill=(200, 200, 200))
+        draw.text((10, 90), "止めた時に出る小窓(拡大)" if last else "ゲームの画面(白=花 右上の黄色=セーブあり)", font=font(26), fill=(200, 200, 200))
         draw.text((645, 90), "エディタの Resource パネル", font=font(26), fill=(200, 200, 200))
         draw.text((10, 635), "エディタの下の帯(フレーム番号)", font=font(26), fill=(200, 200, 200))
         draw.text((645, 625), "本物のセーブの置き場の中", font=font(26), fill=(200, 200, 200))
