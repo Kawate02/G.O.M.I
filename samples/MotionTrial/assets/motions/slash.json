@@ -1,8 +1,0 @@
-{
-  "frames": 32,
-  "clip": "slash",
-  "windows": [
-    { "name": "hit", "from": 8, "to": 11, "box": [180, 54, 108, 36], "tag": "PLAYER_ATTACK" },
-    { "name": "cancel", "from": 22, "to": 32 }
-  ]
-}

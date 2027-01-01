@@ -184,12 +184,13 @@ target_compile_definitions(LauncherTest PRIVATE GOMI_LAUNCHER_TEST_DIR="${CMAKE_
 
 # --- テスト(ctest で実行) ---
 enable_testing()
-foreach(test ComponentArrayTest ReflectionTest SceneTest CollisionTest ModelTest EditorTest ReplayTest GameModuleTest AnimationTest TextLayoutTest FixedStepTest MotionTest SaveDataTest)
+foreach(test ComponentArrayTest ReflectionTest SceneTest CollisionTest ModelTest EditorTest ReplayTest GameModuleTest AnimationTest TextLayoutTest FixedStepTest MotionTest SaveDataTest RepositoryTest)
     add_executable(${test} tests/${test}.cpp GomiEngine/utf8.manifest)
     target_link_libraries(${test} PRIVATE GomiCore)
     add_test(NAME ${test} COMMAND ${test})
 endforeach()
 
+target_compile_definitions(RepositoryTest PRIVATE GOMI_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME LauncherTest COMMAND LauncherTest)
 
 # GameModuleTest が読む見本のゲームのコード

@@ -28,6 +28,8 @@
 | エディタを触る | `G.O.M.Iのエディタは画面無しの中身とImGuiの画面に分けた.md` |
 | 2Dの絵をコマ送りで動かす(SpriteAnimation・クリップのJSON・playAnimation) | `G.O.M.Iのコマ送りアニメーション.md` |
 | 当たり判定のタグ・ルール(BLOCK・TRIGGER)・触れた時のイベントを使う・直す | `G.O.M.Iの当たり判定はproject.jsonのtagsとassets-collision_rules.jsonで決め触れた時はCollisionEventを受ける.md` |
+| 進む速さ(Δt・固定ステップ・遅れた表示の追いつき)・フレーム番号の意味を確かめる・直す | `G.O.M.Iの固定ステップは普通のプレイを60分の1秒ずつ進め遅れた表示だけ追いつく.md` |
 | 技のJSON(フレーム・区間・当たりの箱)・MotionEvent を使う・直す | `G.O.M.Iの技のJSONはassets-motionsに書きMotionClipで読んで当たりはMotionHitEventで受ける.md` |
+| 見本のボス戦(Boss シーン)を動かす・技の数字を直す | `G.O.M.Iの見本のボス戦はBossシーンで動かし技の数字はassets-motionsとシーンで直す.md` |
 | 3D(座標・回転・当たり判定・描画)を触る | `G.O.M.Iの3D化はY上の右手系・度の回転・2DをZ0の3Dとして扱う形にした.md` |
 | 不具合を直す・挙動がおかしい | `G.O.M.Iの既知の不具合(2026-11-07時点).md` |

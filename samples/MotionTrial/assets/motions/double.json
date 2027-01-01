@@ -1,7 +1,0 @@
-{
-  "frames": 24,
-  "windows": [
-    { "name": "hit", "from": 8, "to": 9, "box": [180, 54, 108, 36], "tag": "PLAYER_ATTACK" },
-    { "name": "hit", "from": 14, "to": 15, "box": [180, 54, 108, 36], "tag": "PLAYER_ATTACK" }
-  ]
-}
