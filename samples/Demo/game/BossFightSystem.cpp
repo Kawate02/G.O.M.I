@@ -205,7 +205,7 @@ public:
 			text(world, "BOSS HP " + std::to_string(boss.hp), 400, 50, 32);
 			//箱は自機(layer 0・order 2)の後ろに描く。前に描くと、回避・受け流しの自機の色が混ざって見分けられない
 			const auto [line, names] = motionText(world, cm.getComponentArray<MotionComponent>().getComponent(e), transforms.getComponent(e).position, 0, 1);
-			text(world, boss.hp <= 0 ? "BOSS DOWN" : "BOSS: " + line + "  " + names, 400, 90, 20);
+			text(world, boss.hp <= 0 ? "BOSS DOWN" : "BOSS: " + (line.empty() ? "READY" : line + "  " + names), 400, 90, 20);
 			});
 		const auto& run = world.resource<BossRun>();
 		text(world, "HP " + std::to_string(run.hp), 100, 50, 32);

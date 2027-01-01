@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 
 from editor_stills import EDITOR, ROOT, SCENE, SIZE, font, run
 
-PANEL = (1228, 84, 1600, 284)   # Resource パネル
+PANEL = (1228, 84, 1600, 404)   # Resource パネル
 STATUS = (0, 879, 200, 899)     # 下の帯の左(再生中か・フレーム番号)
 MESSAGE = (1240, 879, 1600, 899)  # 下の帯の右(最後の警告・お知らせ)
 COMMANDS = [(10, "window.resources"), (20, "resource.set=PlayerStatus.hp 9"), (40, "replay.run=pickup"), (60, "resource.reload"),
@@ -47,13 +47,13 @@ def compose(folder):
         shot = Image.open(folder / f"{frame}.png").convert("RGB")
         page = Image.new("RGB", SIZE, (24, 24, 28))
         page.paste(shot.crop(SCENE).resize((520, 386), Image.LANCZOS), (10, 140))
-        page.paste(shot.crop(PANEL).resize((730, 392), Image.LANCZOS), (540, 140))
-        page.paste(shot.crop(STATUS).resize((540, 54), Image.LANCZOS), (10, 640))
-        page.paste(shot.crop(MESSAGE).resize((720, 40), Image.LANCZOS), (555, 650))
+        page.paste(shot.crop(PANEL).resize((558, 480), Image.LANCZOS), (540, 130))
+        page.paste(shot.crop(STATUS).resize((540, 54), Image.LANCZOS), (10, 690))
+        page.paste(shot.crop(MESSAGE).resize((720, 40), Image.LANCZOS), (555, 700))
         draw = ImageDraw.Draw(page)
         draw.text((120, 14), f"{i}/{len(SHOTS)} {text}", font=font(34), fill=(255, 190, 90))
         draw.text((540, 90), "エディタの Resource パネル", font=font(26), fill=(200, 200, 200))
-        draw.text((10, 590), "エディタの下の帯(左: フレーム番号、右: 最後に出た警告。次が出るまで残る)", font=font(26), fill=(200, 200, 200))
+        draw.text((10, 640), "エディタの下の帯(左: フレーム番号、右: 最後に出た警告。次が出るまで残る)", font=font(26), fill=(200, 200, 200))
         pages.append(page)
     return pages
 

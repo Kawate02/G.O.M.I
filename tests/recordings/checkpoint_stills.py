@@ -46,7 +46,7 @@ def capture(folder):
     def demo(path):
         return lines_of(call(ENGINE, "--project", DEMO, "--no-wait", "--replay", path, "--replay-out", folder / f"out-{path.stem}"))[-1]
 
-    # 見本の既存の5本は、下の撮影と同時に流す
+    # 見本の記録は、下の撮影と同時に流す
     with ThreadPoolExecutor(3) as pool:
         garden = pool.submit(capture_garden, folder)
         existing = list(pool.map(demo, sorted((DEMO / "tests/replays").glob("*.json"))))
@@ -100,7 +100,7 @@ def compose(folder):
         ("同じ時のセーブのファイル: goal も含めて全部書く", [("基準の JSON の resources", texts["after"]), ("セーブのファイルの resources", texts["save"])]),
         ("同じ基準をエディタで流す・初期値の goal を 8 に変えて流す", [("エディタの再現テストの結果", texts["editor"]), ("resources.json と結果(基準は前のまま)", texts["goal"])]),
         ("saves を 1 から始めると、60で基準と違うと分かる", [("resources.json と結果(基準は前のまま)", texts["counted"])]),
-        ("見本の既存の再現テスト5本: 基準を変えずに一致", [("本体の出力", texts["existing"])]),
+        (f"見本の再現テスト{len(texts['existing'])}本: 基準を変えずに一致", [("本体の出力", texts["existing"])]),
     ]
     images = []
     for i, (title, parts) in enumerate(pages, 1):

@@ -2,21 +2,27 @@
 
 起動するたびに build/Debug/GomiEngine.exe を隠した窓(GOMI_HIDDEN=1)で動かして撮る。数字と区間の名前は全部ゲームの画面に出ている物。
 attack・dodge・parry は1フレーム1.05秒ずつ、chain は技のつなぎと左向きの攻撃、walk は技の間に歩くキーを押し続けた時を、場面ごとに2.5秒ずつ。
+この5つは自機だけを見せるので、ボスが技を出さないようにした写しで撮る。
+evade(ボスの stab を回避)・guard(ボスの swing を受け流す)は1フレーム1.05秒ずつ、boss はボスの技2つ、loop は倒れて次の周へ行き、
+起動し直しても続く所を、場面ごとに2.5秒ずつ。セーブは一時フォルダに書く(本物のセーブには触らない)。
 
   python tests/recordings/boss_stills.py attack                窓で見せる(録画用)
   python tests/recordings/boss_stills.py attack --check <dir>  窓を出さず、見せる絵を <dir> に PNG で書く
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 import editor_stills
 from editor_stills import ROOT, SIZE, font, run
 
-CROP = (110, 20, 790, 570)
+CROP = (20, 20, 790, 570)
 START = 60  # 技のキーを押す表示(この表示で1フレーム目になる)
 WALK = ["--key", "10-48:D"]  # 攻撃が届く所まで歩く
 NAMES = {"attack": ("攻撃", "J"), "dodge": ("回避", "K"), "parry": ("受け流し", "L")}
@@ -71,6 +77,116 @@ def walk():
     ]
 
 
+def evade():
+    # stab が当たり始めるのは166歩目。当たらない所で swing をやり過ごしてから近づき、158歩目に K(当たる歩に回避の9フレーム目)
+    return ["--key", "75-94:D", "--key", "158:K"], [
+        (156, "ボスの stab が来る前。HP 3"),
+        *((157 + f, f"回避 {f}フレーム目" + ("(stab が当たる所。HP は減らない)" if f == 9 else "")) for f in range(1, 25)),
+        (183, "回避が終わった後。HP 3 のまま"),
+    ]
+
+
+def guard():
+    # 先に左へ下がって stab をやり過ごす。2回目の swing が当たり始めるのは283歩目。278歩目に L(当たる歩に受け流しの6フレーム目)
+    return ["--key", "10-29:A", "--key", "175-239:D", "--key", "278:L"], [
+        (276, "ボスの swing が来る前。HP 3・PARRY 0"),
+        *((277 + f, f"受け流し {f}フレーム目" + ("(swing が当たる所。PARRY が 1 に)" if f == 6 else "")) for f in range(1, 25)),
+        (304, "受け流しが終わった後。HP 3 のまま"),
+    ]
+
+
+def boss():
+    return ["--key", "175-284:D"], [
+        (20, "swing の出だし: まだ何も無い"),
+        (45, "swing の warn: オレンジは「この後に当たる」の合図"),
+        (63, "swing の hit: 近くだけに届く。離れた自機には当たらない"),
+        (151, "次の技 stab の warn"),
+        (168, "stab の hit: 低く遠くまで届く。当たって白く光り HP 2"),
+        (300, "自機がボスの右へ歩いて抜けた"),
+        (390, "次の stab は右を向いて出す。また当たり HP 1"),
+    ]
+
+
+def quiet(work):
+    """ボスが技を出さない見本の写し(自機の技だけを見せる走り用)。写す先は build/ の下(%TEMP% に置いた見本は開かない決まり)"""
+    project = Path(work) / "project"
+    for name in ("assets", "build/bin"):
+        shutil.copytree(ROOT / "samples/Demo" / name, project / name)
+    shutil.copy(ROOT / "samples/Demo/project.json", project)
+    path = project / "assets/scenes/Boss.json"
+    scene = json.loads(path.read_text("utf-8"))
+    for entity in scene["entities"]:
+        if "Boss" in entity["components"]:
+            entity["components"]["Boss"]["attacks"] = []
+    path.write_text(json.dumps(scene), "utf-8")
+    return project
+
+
+def play(project, saves, keys, shots, folder):
+    """shots は { 歩の番号: 絵の名前 }。最後の歩の5歩後に閉じる"""
+    args = [str(ROOT / "build/Debug/GomiEngine.exe"), "--project", str(project), "--save-dir", str(saves), "--world", "Boss",
+            "--fixed-dt", "60", "--no-wait", *keys, "--frames", str(max(shots) + 5)]
+    for frame, name in shots.items():
+        args += ["--screenshot", f"{frame}:{folder / name}.png"]
+    subprocess.run(args, env={**os.environ, "GOMI_HIDDEN": "1"}, creationflags=subprocess.CREATE_NO_WINDOW,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25, check=True)
+
+
+def listing(saves):
+    """置き場の中のファイルの名前と、ボス戦の Resource の中身"""
+    lines = []
+    for path in sorted(saves.glob("*")):
+        lines.append(path.name)
+        try:
+            resources = json.loads(path.read_text("utf-8"))["resources"]
+            for name in ("BossLoop", "BossRun"):
+                lines += [f"  {name}", *(f"    {k}: {v}" for k, v in resources[name].items())]
+        except ValueError:
+            lines.append("  (途中で切れている)")
+    return "\n".join(lines or ["(空)"])
+
+
+LOOP = [
+    ("before", "1周目: 1回受け流し、2回当たって HP 1"),
+    ("next", "もう1回当たって倒れた: LOOP 2。HP・PARRY・位置は頭から"),
+    ("again", "閉じて起動し直した: LOOP 2 から続く"),
+    ("third", "そこでまた倒れた: LOOP 3。セーブも 3 に"),
+    ("broken", "セーブを途中で切って起動: 落ちずに LOOP 1 から"),
+]
+
+
+def capture_loop(folder):
+    saves, demo = folder / "saves", ROOT / "samples/Demo"
+    walk_in, parry = ["--key", "10-54:D"], ["--key", "161:L"]
+
+    def shot(name, frame, keys):
+        play(demo, saves, keys, {frame: name}, folder)
+        (folder / f"{name}.txt").write_text(listing(saves), "utf-8")
+
+    shot("before", 340, walk_in + parry)
+    shot("next", 400, walk_in + parry)  # 61・283・388歩目に当たる(166歩目は受け流す)
+    shot("again", 5, [])
+    shot("third", 295, walk_in)
+    file = saves / "save.json"
+    file.write_bytes(file.read_bytes()[:60])
+    shot("broken", 5, [])
+
+
+def compose_loop(folder):
+    pages = []
+    for i, (name, text) in enumerate(LOOP, 1):
+        shot = Image.open(folder / f"{name}.png").convert("RGB")
+        page = Image.new("RGB", SIZE, (24, 24, 28))
+        page.paste(shot.resize((860, 860 * shot.height // shot.width), Image.LANCZOS), (10, 130))
+        draw = ImageDraw.Draw(page)
+        draw.text((120, 14), f"{i}/{len(LOOP)} {text}", font=font(32), fill=(255, 190, 90))
+        draw.text((10, 90), "ゲームの画面", font=font(26), fill=(200, 200, 200))
+        draw.text((890, 90), "セーブの置き場の中", font=font(26), fill=(200, 200, 200))
+        draw.multiline_text((890, 140), (folder / f"{name}.txt").read_text("utf-8"), font=font(28), fill=(255, 255, 255), spacing=12)
+        pages.append(page)
+    return pages
+
+
 def left_edge(shot):
     """自機の左端の x(自機の頭の高さの行で、壁の色でない最初の点)"""
     wall = shot.getpixel((2, 410))
@@ -78,18 +194,18 @@ def left_edge(shot):
 
 
 def main(name, rest):
-    scenes = {"chain": chain, "walk": walk}
+    if name == "loop":
+        run(capture_loop, compose_loop, "G.O.M.I 見本のボス戦の周回", rest)
+        return
+    scenes = {"chain": chain, "walk": walk, "evade": evade, "guard": guard, "boss": boss}
     keys, shots = scenes[name]() if name in scenes else single(name)
-    if name not in scenes:
+    if name not in ("chain", "walk", "boss"):
         editor_stills.HOLD = 1.05
 
     def capture(folder):
-        args = [str(ROOT / "build/Debug/GomiEngine.exe"), "--project", str(ROOT / "samples/Demo"), "--world", "Boss",
-                "--fixed-dt", "60", "--no-wait", *keys, "--frames", str(shots[-1][0] + 5)]
-        for frame, _ in shots:
-            args += ["--screenshot", f"{frame}:{folder / f'{frame}.png'}"]
-        subprocess.run(args, env={**os.environ, "GOMI_HIDDEN": "1"}, creationflags=subprocess.CREATE_NO_WINDOW,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25, check=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "build", prefix="boss-") as work:
+            project = ROOT / "samples/Demo" if name in ("evade", "guard", "boss") else quiet(work)
+            play(project, folder / "saves", keys, {frame: str(frame) for frame, _ in shots}, folder)
 
     def compose(folder):
         pages, base = [], 0
@@ -104,7 +220,7 @@ def main(name, rest):
                 draw.text((base + 6, 330), f"線: 技を出した時の左端 {base}", font=font(16), fill=(255, 255, 0))
                 draw.text((base + 6, 355), f"今の左端: {edge}", font=font(20), fill=(255, 255, 255))
             shot = shot.crop(CROP)
-            shot = shot.resize((SIZE[1] * shot.width // shot.height - 90, SIZE[1] - 76), Image.LANCZOS)
+            shot = shot.resize(((SIZE[1] - 76) * shot.width // shot.height, SIZE[1] - 76), Image.LANCZOS)
             page = Image.new("RGB", SIZE, (24, 24, 28))
             page.paste(shot, ((SIZE[0] - shot.width) // 2, 76))
             ImageDraw.Draw(page).text((120, 14), f"{i}/{len(shots)} {text}", font=font(34), fill=(255, 190, 90))
