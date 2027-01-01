@@ -1,12 +1,18 @@
 // ゲームのコードの DLL(見本は tests/game_sample)を読み、登録・動作・外した後を確かめる。失敗したら行番号を出して 1 を返す
 #include "GameModule.h"
+#include "AssetDatabase.h"
 #include "ComponentRegistry.h"
 #include "SystemRegistry.h"
 #include "ResourceRegistry.h"
 #include "SceneLoader.h"
 #include "World.h"
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 static int failures = 0;
 #define CHECK(cond) do { if (!(cond)) { std::cerr << "FAIL line " << __LINE__ << ": " #cond << std::endl; failures++; } } while (0)
@@ -18,6 +24,142 @@ struct Env
 	AudioQueue audio;
 	ResourceStore resources;
 };
+
+struct TestItem
+{
+	std::string id;
+	int count = 0;
+};
+GOMI_FIELDS(TestItem, id, count)
+
+/// <summary>1周ごとに戻す側の見本</summary>
+struct TestLoopState
+{
+	int hp = 10;
+	float time = 0.5f;
+	std::map<std::string, int> items;
+	TestItem held;
+};
+
+/// <summary>戻さずに残す側の見本</summary>
+struct TestKeepState
+{
+	int loops = 0;
+	std::vector<std::string> log;
+};
+
+// Resource の個別リセット: 1つだけ戻す・間違いの時に変えない・持ったままの参照が生きている
+static void testResourceReset()
+{
+	auto& registry = ResourceRegistry::getInstance();
+	auto& db = AssetDatabase::getInstance();
+	registry.add<TestLoopState>("TestLoopState")
+		.field("hp", &TestLoopState::hp)
+		.field("time", &TestLoopState::time)
+		.field("items", &TestLoopState::items)
+		.field("held", &TestLoopState::held);
+	registry.add<TestKeepState>("TestKeepState")
+		.field("loops", &TestKeepState::loops)
+		.field("log", &TestKeepState::log);
+	const auto previousRoot = db.getRoot();
+	const auto folder = GameModule::exeDir() / "resource-reset-test";
+	std::filesystem::create_directories(folder);
+	db.setRoot(folder);
+	const Json good = Json::parse(R"({
+		"TestLoopState": { "hp": 7, "items": { "key": 1 }, "held": { "id": "sword", "count": 1 } },
+		"TestKeepState": { "loops": 1 }
+	})");
+	const Json initialLoop = Json::parse(R"({ "hp": 7, "time": 0.5, "items": { "key": 1 }, "held": { "id": "sword", "count": 1 } })");
+	const Json initialKeep = Json::parse(R"({ "loops": 1, "log": [] })");
+	db.writeJson(ResourceStore::INITIAL_FILE, good);
+	{
+		ResourceStore resources;
+		resources.resetToInitial();
+		auto& loop = resources.get<TestLoopState>();
+		auto& keep = resources.get<TestKeepState>();
+		auto play = [&] {
+			loop.hp = 2;
+			loop.time = 9.0f;
+			loop.items = { { "key", 5 }, { "gem", 3 } };
+			loop.held = { "stick", 4 };
+			keep.loops = 6;
+			keep.log = { "a", "b" };
+		};
+		auto sameObjects = [&] { return &resources.get<TestLoopState>() == &loop && &resources.get<TestKeepState>() == &keep; };
+		auto messageOf = [](auto&& call) {
+			try { call(); }
+			catch (const std::exception& ex) { return std::string(ex.what()); }
+			return std::string();
+		};
+
+		// 1つだけ戻す: その型は resources.json の値(書いていない項目は既定値)、他の型はそのまま。持ったままの参照に見える
+		play();
+		const Json played = resources.save();
+		resources.resetToInitial<TestLoopState>();
+		CHECK(sameObjects());
+		CHECK(loop.hp == 7 && loop.time == 0.5f && loop.items.size() == 1 && loop.held.id == "sword");
+		CHECK(resources.save()["TestLoopState"] == initialLoop);
+		CHECK(resources.save()["TestKeepState"] == played["TestKeepState"]);
+		play();
+		resources.resetToInitial("TestKeepState");
+		CHECK(sameObjects());
+		CHECK(resources.save()["TestKeepState"] == initialKeep);
+		CHECK(resources.save()["TestLoopState"] == played["TestLoopState"]);
+
+		// 全部を戻す口も、持ったままの参照が生きている
+		play();
+		resources.resetToInitial();
+		CHECK(sameObjects() && loop.hp == 7 && keep.loops == 1);
+		play();
+		resources.reset(Json::parse(R"({ "TestKeepState": { "loops": 3 } })"));
+		CHECK(sameObjects() && loop.hp == 10 && loop.items.empty() && keep.loops == 3 && keep.log.empty());
+
+		// 初期値に saved の合う項目だけ重ねる。合わない項目は途中まで読めても初期値のまま
+		play();
+		resources.resetToInitialWith(Json::parse(R"({
+			"TestLoopState": { "hp": "many", "time": 2.5, "items": { "gem": 2, "key": "x" }, "held": { "count": 8, "id": 5 }, "gone": 1 },
+			"TestKeepState": { "log": ["a", 1] },
+			"GoneState": { "x": 1 }
+		})"));
+		CHECK(sameObjects());
+		CHECK(loop.time == 2.5f);
+		loop.time = 0.5f;
+		CHECK(resources.save()["TestLoopState"] == initialLoop);
+		CHECK(resources.save()["TestKeepState"] == initialKeep);
+		play();
+		resources.resetToInitialWith(played);
+		CHECK(sameObjects() && resources.save() == played);
+		resources.resetToInitialWith(Json::parse(R"({ "TestLoopState": 3, "TestKeepState": { "loops": 4 } })"));
+		CHECK(resources.save()["TestLoopState"] == initialLoop && keep.loops == 4);
+		resources.resetToInitialWith(Json());
+		CHECK(resources.save()["TestKeepState"] == initialKeep);
+
+		// 知らない名前・登録していない型
+		play();
+		CHECK(messageOf([&] { resources.resetToInitial("Nope"); }).find("resources.json: unknown resource \"Nope\"") == 0);
+		struct NotRegistered { int v = 0; };
+		CHECK(messageOf([&] { resources.resetToInitial<NotRegistered>(); }).find("is not registered") != std::string::npos);
+		CHECK(resources.save() == played);
+
+		// resources.json の間違い(戻す型の中・他の型の中・JSON として読めない)は、ファイル名付きの例外で値は変わらない
+		for (const char* text : { R"({ "TestLoopState": { "time": 1, "hp": "bad" } })", R"({ "TestKeepState": { "loop": 1 } })", R"({ "TestLoopState": )" })
+		{
+			{ std::ofstream(db.resolve(ResourceStore::INITIAL_FILE)) << text; }
+			CHECK(messageOf([&] { resources.resetToInitial<TestLoopState>(); }).find("resources.json: ") == 0);
+			CHECK(messageOf([&] { resources.resetToInitial(); }).find("resources.json: ") == 0);
+			CHECK(messageOf([&] { resources.resetToInitialWith(Json::object()); }).find("resources.json: ") == 0);
+			CHECK(sameObjects() && resources.save() == played);
+		}
+
+		// resources.json が無ければ型の既定値
+		std::filesystem::remove(db.resolve(ResourceStore::INITIAL_FILE));
+		resources.resetToInitial<TestLoopState>();
+		CHECK(loop.hp == 10 && loop.items.empty() && keep.loops == 6);
+	}
+	registry.truncate(0);
+	std::filesystem::remove_all(folder);
+	if (!previousRoot.empty()) db.setRoot(previousRoot);
+}
 
 static int hpOf(World& world)
 {
@@ -82,6 +224,8 @@ int main()
 		CHECK(systems.size() == builtinSystems);
 		CHECK(components.find("SampleHp") == nullptr);
 	}
+
+	testResourceReset();
 
 	// 組み込みと同じ名前は登録できない
 	CHECK(components.find("Transform") != nullptr);
