@@ -1,0 +1,8 @@
+{
+  "frames": 24,
+  "windows": [
+    { "name": "move", "from": 3, "to": 14 },
+    { "name": "evade", "from": 4, "to": 15 },
+    { "name": "cancel", "from": 19, "to": 24 }
+  ]
+}

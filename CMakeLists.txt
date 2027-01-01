@@ -205,6 +205,13 @@ target_link_libraries(DemoGame PRIVATE GomiCore)
 set_target_properties(DemoGame PROPERTIES OUTPUT_NAME GomiGame RUNTIME_OUTPUT_DIRECTORY $<1:${GOMI_SAMPLE_PROJECT}/build/bin>)
 add_dependencies(GomiEngine DemoGame)
 
+# 見本のボス戦(samples/Demo の Boss シーン)のテスト。DemoGame の GomiGame.dll を読んで動かす
+add_executable(BossSampleTest tests/BossSampleTest.cpp GomiEngine/utf8.manifest)
+target_link_libraries(BossSampleTest PRIVATE GomiCore)
+target_compile_definitions(BossSampleTest PRIVATE GOMI_DEMO_DIR="${GOMI_SAMPLE_PROJECT}")
+add_dependencies(BossSampleTest DemoGame)
+add_test(NAME BossSampleTest COMMAND BossSampleTest)
+
 # SaveDataTest が本体とエディタで動かす、セーブを使うゲーム(tests/save_sample)。DemoGame と同じ置き方
 set(GOMI_SAVE_SAMPLE ${CMAKE_CURRENT_SOURCE_DIR}/tests/save_sample)
 add_library(SaveSampleGame SHARED GomiEngine/game_entry/GameEntry.cpp ${GOMI_SAVE_SAMPLE}/game/SaveSample.cpp)

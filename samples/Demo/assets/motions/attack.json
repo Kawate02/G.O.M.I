@@ -1,0 +1,7 @@
+{
+  "frames": 30,
+  "windows": [
+    { "name": "hit", "from": 8, "to": 11, "box": [48, 28, 72, 32], "tag": "HIT" },
+    { "name": "cancel", "from": 20, "to": 30 }
+  ]
+}

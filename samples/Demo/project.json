@@ -2,5 +2,5 @@
   "engine": "0.2.2",
   "startScene": "Title",
   "pauseUI": "ui/pause.json",
-  "tags": ["UNIT", "PLAYER", "WALL", "ITEM", "HAZARD"]
+  "tags": ["UNIT", "PLAYER", "WALL", "ITEM", "HAZARD", "HIT"]
 }

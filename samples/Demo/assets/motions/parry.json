@@ -1,0 +1,7 @@
+{
+  "frames": 24,
+  "windows": [
+    { "name": "parry", "from": 3, "to": 10 },
+    { "name": "cancel", "from": 18, "to": 24 }
+  ]
+}

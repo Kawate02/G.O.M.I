@@ -1,0 +1,38 @@
+{
+  "systems": [
+    "CollisionSystem",
+    "BossFightControlSystem",
+    "MotionSystem",
+    "BossFightHitSystem",
+    "BossFightViewSystem",
+    "RendererSystem"
+  ],
+  "entities": [
+    { "components": { "Name": { "name": "wall" }, "Transform": { "position": [0, 0, 0], "scale": [200, 125, 1] }, "Renderer": { "path": "images/box.png", "useCamera": false, "color": [0.13, 0.14, 0.18, 1] } } },
+    { "components": { "Name": { "name": "floor" }, "Transform": { "position": [0, 500, 0], "scale": [200, 25, 1] }, "Renderer": { "path": "images/box.png", "useCamera": false, "color": [0.3, 0.32, 0.36, 1] } } },
+    {
+      "components": {
+        "Name": { "name": "boss" },
+        "Transform": { "position": [520, 340, 0], "scale": [24, 40, 1] },
+        "Renderer": { "path": "images/box.png", "useCamera": false, "order": 1, "color": [0.7, 0.25, 0.25, 1] },
+        "EntityTag": { "tags": ["UNIT"] },
+        "Collision": { "type": "BOX", "size": [96, 160] },
+        "Boss": { "hp": 10 }
+      }
+    },
+    {
+      "components": {
+        "Name": { "name": "player" },
+        "Transform": { "position": [260, 404, 0], "scale": [12, 24, 1] },
+        "Renderer": { "path": "images/box.png", "useCamera": false, "order": 2 },
+        "EntityTag": { "tags": ["UNIT", "PLAYER"] },
+        "Motion": {
+          "motions": { "attack": "motions/attack.json", "dodge": "motions/dodge.json", "parry": "motions/parry.json" },
+          "mirrorX": 24
+        },
+        "Fighter": { "walkSpeed": 240, "dodgeSpeed": 720, "attackDamage": 1, "minX": 0, "maxX": 752 }
+      }
+    }
+  ],
+  "ui": []
+}
