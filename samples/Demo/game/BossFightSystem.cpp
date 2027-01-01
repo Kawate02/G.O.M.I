@@ -119,7 +119,7 @@ public:
 			const auto& pos = transforms.getComponent(e).position;
 
 			auto& color = renderers.getComponent(e).color;
-			if (inMotionWindow(world, e, "evade")) color = { 0.3f, 0.9f, 1, 0.5f };
+			if (inMotionWindow(world, e, "evade")) color = { 0.3f, 0.9f, 1, 0.85f }; //これより薄いと、ボスの赤と重なった時に技の間の灰と同じ色になる
 			else if (inMotionWindow(world, e, "parry")) color = { 1, 0.85f, 0.2f, 1 };
 			else if (!isMotionFinished(world, e)) color = { 0.5f, 0.55f, 0.65f, 1 };
 			else color = { 0.85f, 0.9f, 1, 1 };
