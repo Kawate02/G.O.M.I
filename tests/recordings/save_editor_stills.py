@@ -6,6 +6,7 @@
 (巻き戻し用の状態は60歩ごとに覚えるので、セーブする前の状態へ戻る所を見せるため)。
 Resource パネルは、全部の項目が omitDefault の Tally(saves=セーブした回数、goal=目標の数)まで見せる。ゲームは goal を変えないので、
 巻き戻しと停止で戻ることが見えるように、その前に手で 9 へ変える。
+最後の2枚は、止めた後に普通の ▶ で再生した所と、もう一度流し終えた再現テストの後に ● 記録を始めて40フレームで止めた所。
 
   python tests/recordings/save_editor_stills.py                窓で見せる(録画用)
   python tests/recordings/save_editor_stills.py --check <dir>  窓を出さず、見せる絵を <dir> に PNG で書く
@@ -26,9 +27,11 @@ from save_stills import ENGINE, listing
 
 PANEL = (1228, 84, 1600, 404)   # Resource パネル
 STATUS = (0, 879, 200, 899)     # 下の帯の左(再生中か・フレーム番号)
+POPUP = (605, 365, 995, 535)     # 記録を保存する小窓(最後の1枚だけ、ゲームの画面の上に拡大して重ねる)
 COMMANDS = [(10, "window.resources"), (40, "replay.run=garden"), (44, "play.pause"), (60, "play.pause"),
             (232, "resource.set=Tally.goal 9"), (240, "replay.seek=75"), (280, "play.pause"),
-            (385, "resource.set=Tally.goal 9"), (400, "play.toggle")]
+            (385, "resource.set=Tally.goal 9"), (400, "play.toggle"), (430, "play.toggle"), (530, "play.toggle"),
+            (540, "replay.run=garden"), (690, "replay.record"), (730, "play.toggle")]
 SHOTS = [
     (30, "本物のセーブ(5日目・花1つ・saves 4)を読んだ値が残っている"),
     (55, "再現テストを始めた直後: 1日目・花なし・saves 0 から"),
@@ -36,7 +39,9 @@ SHOTS = [
     (238, "そこで goal を手で 9 に変えた"),
     (270, "75フレーム目へ巻き戻した: saves 0・goal 3 に戻る。花1つ"),
     (390, "もう一度最後まで流した: saves 1。goal をまた 9 に変えた"),
-    (420, "停止した: saves 0・goal 3 に戻る。置き場は最初のまま"),
+    (420, "停止した: シーンを開いた時と同じ、本物のセーブの値に戻る"),
+    (520, "普通の ▶: 5日目・花1つの続きから。本物のセーブは変わらない"),
+    (750, "再現テストの後に ● 記録して止めた: 40 フレーム残っている"),
 ]
 
 
@@ -85,6 +90,8 @@ def compose(folder):
         shot = Image.open(folder / f"{frame}.png").convert("RGB")
         page = Image.new("RGB", SIZE, (24, 24, 28))
         page.paste(shot.crop(SCENE).resize((620, 461), Image.LANCZOS), (10, 140))
+        if i == len(SHOTS):
+            page.paste(shot.crop(POPUP).resize((620, 270), Image.LANCZOS), (10, 140))
         page.paste(shot.crop(PANEL).resize((558, 480), Image.LANCZOS), (645, 130))
         page.paste(shot.crop(STATUS).resize((620, 62), Image.LANCZOS), (10, 680))
         draw = ImageDraw.Draw(page)
