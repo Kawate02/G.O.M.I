@@ -101,6 +101,7 @@ void InputState::carryToNextStep();
 
 - 知らない項目・`from` が `to` より後・`frames` を超える区間・`box` があって `tag` が無い・知らないタグは、ファイル名つきのエラー(`AnimationClip::parse` と同じ厳しさ)
 - 条件・分岐・次の技の名前は書かない。次に何を出すかは `game/` が決める
+- `box` の数字は `Transform.scale` を掛けた後の大きさで書く(`Collision` と同じ)。絵を3倍で描くなら、絵の上の 60px は 180
 
 ### Component `Motion`
 
@@ -111,7 +112,7 @@ struct MotionComponent
 	std::string motion;   //今流している名前(空なら何もしない)
 	int frame = 0;        //今のフレーム(1 〜 frames)。0 は始めた直後でまだ進んでいない
 	bool flipX = false;   //箱を左右に返すか(向き。ゲームが書く)
-	float mirrorX = 0;    //返す時の軸。Transform.position.x からのずれ
+	float mirrorX = 0;    //返す時の軸。Transform.position.x からのずれ(絵を Renderer.flipX で返すなら「1コマの幅 × 横の scale ÷ 2」)
 	bool paused = false;  //true の間はフレームを進めない(ヒットストップ用。意味はゲームが決める)
 };
 ```
@@ -123,10 +124,16 @@ struct MotionComponent
 シーンの `systems` では `CollisionSystem` の後、`SpriteAnimationSystem` の前、当たりを受けるゲームの System の前に置く。
 
 1. `motion` が空・`paused` なら何もしない
-2. `frame` を 1 進める。`frames` を超えたら `END` を出して `motion` を空にし、`frame` を 0 にする
-3. `frame == from` の区間に `ENTER`、`frame == to + 1`(と終わった時にまだ中の区間)に `EXIT` を出す
-4. `clip` があり `SpriteAnimation` を持っていれば、`clip` をその名前、`time` を `(frame - 1) / 60` 秒、`playing` を false にする(絵はフレーム番号から決まる。巻き戻しとヒットストップでずれない)
-5. 今のフレームが中にある `box` つきの区間ごとに、箱(`flipX` なら `mirrorX` を軸に返す)で相手を調べ、その区間に入ってからまだ当てていない相手にだけ `MotionHitEvent` を出す。当てた相手は System が覚え、区間を出たら忘れる
+2. `frame` を 1 進める。1 になった歩は `START` を出し、その Entity の当て済みの相手を全部忘れる(1フレーム目から当たる区間の技を出し直した時にも当たるように)
+3. `frame == from` の区間に `ENTER`、`frame == to + 1`(`to` が `frames` の区間は、終わりの歩)に `EXIT` を出す
+4. `frames` を超えたら `END` を出して `motion` を空にし、`frame` を 0 にして、この歩はここで終える
+5. `clip` があり `SpriteAnimation` を持っていれば、`clip` をその名前、`time` を `(frame - 1 + 0.01) / 60` 秒、`playing` を false にする(絵はフレーム番号から決まる。巻き戻しとヒットストップでずれない)。境目ちょうどの `(frame - 1) / 60` は書かない。`AnimationClip::frameAt` が float で掛け直すので前のコマに丸まることがあり、60fps の絵は64フレーム目、30fps は127フレーム目から1コマずれる
+6. 今のフレームが中にある `box` つきの区間ごとに、箱(`flipX` なら `mirrorX` を軸に返す)で相手を調べ、その区間に入ってからまだ当てていない相手にだけ `MotionHitEvent` を出す。当てた相手は System が覚え、区間を出たら忘れる
+
+### 技の終わりと切り替え(試作で分かった動き。このまま仕様にする)
+
+- **技の終わりには、何も流れない歩が1回挟まる**。`frames` フレーム目を見せた次の歩で `END` を出して空にするので、`MotionSystem` より前に動く System(入力を見る所)は、その歩ではまだ流れていると見る。次の技が出るのは早くても `END` の次の歩で、技1つの硬さは `frames + 1` 歩になる。間を空けずにつなげたい技は、`cancel` のような区間を最後のフレームまで書き、`game/` が `inMotionWindow` を見て `playMotion` を呼ぶ
+- **途中で `playMotion`・`stopMotion` を呼ぶと、中にいた区間の `EXIT` も、流していた技の `END` も出ない**(`playMotion` は次の歩に新しい技の `START` が出る)。`ENTER` と `EXIT` が必ず対になるのは、技が最後まで流れた時だけ。「区間の間だけ何かする」(無敵・受け流しなど)は `ENTER` で立てて `EXIT` で下ろす書き方にせず、毎歩 `inMotionWindow` で聞く
 
 当たりの箱は Entity にしない。箱で直接調べる(Entity を出すと状態の JSON が増え、消し忘れが起きるため)。
 
@@ -134,9 +141,9 @@ struct MotionComponent
 
 ```cpp
 // GomiEngine/MotionSystem.h(ゲームのコードから使うのはこの4つ)
-/// name の技を最初から流す。知らない名前・Motion が無い時はエラーを1回ログに出して今のまま
+/// name の技を最初から流す(流している技があれば替える。その技の END・EXIT は出ない)。知らない名前・Motion が無い時はエラーを1回ログに出して今のまま
 void playMotion(World& world, Entity entity, const std::string& name);
-/// 流している技をやめる(END は出さない)
+/// 流している技をやめる(END も、中にいた区間の EXIT も出さない)
 void stopMotion(World& world, Entity entity);
 /// 今のフレームが window という名前の区間の中か(キャンセルできるか・無敵かをゲームが聞く)
 bool inMotionWindow(World& world, Entity entity, const std::string& window);
@@ -180,15 +187,24 @@ inline bool inFrameWindow(const FrameWindow& w, int frame) { return w.from <= fr
 - 検証: 技の途中へ巻き戻して流し直す → 当たるフレームが同じ
 - 検証: `flipX` を true にする → 箱が `mirrorX` を軸に返り、反対側の的に当たる
 - 検証: `paused` を true にして3歩 → `frame` も絵も進まない
+- 検証: 60fps の絵の技を 600 フレーム流す → 毎歩、絵のコマがフレーム番号と同じ(64フレーム目でずれない)
+- 検証: `frames` が 32 の技が終わった次の歩に押す → 新しい技の 1 フレーム目は、前の技の 32 フレーム目から数えて 2 歩後
+- 検証: `cancel` が 22〜32 の技の 32 フレーム目に次の技を出す → 次の歩が新しい技の 1 フレーム目(空の歩が挟まらない)
+- 検証: hit の区間の中で `playMotion` で別の技に替える → `EXIT` も `END` も出ず、次の歩に新しい技の `START` が出て、`inMotionWindow(…, "hit")` は false
+- 検証: 1フレーム目から当たる区間の技を、当てた直後に出し直す → もう一度当たる
 - 検証: `from` が `to` より後・`frames` を超える区間・知らない項目・`box` があって `tag` が無い → ファイル名つきのエラー
 - 検証: `Motion` を持つ Entity が無い既存のシーン → 状態の JSON が変わらない(`tools/verify.sh` が基準の更新なしで通る)
 - 検証: `GomiEngine/` を「無敵・受け流し・周回」で grep → 出てこない
 
-### 試作(game/ だけ)で確かめること
+### 試作(game/ だけ)で確かめたこと
 
-- `SpriteAnimation` の `time` をフレームから書く形で、絵が1コマずれないか
-- 当て済みの相手を System の `runState` に持つ形で、巻き戻した後も当たるフレームが同じか
-- 箱を返す軸(`mirrorX`)を Component に持つ形で足りるか。`Renderer.flipX` と2か所に書く手間が問題になるか
+0.2.2 のエンジンを変えずに `samples/MotionTrial` で作り、テストと再現テスト2本で確かめた(数字は知見DBの「G.O.M.Iのモーションをgameだけで試作して分かったこと」)。`MotionSystem` がエンジンに入ったら `samples/MotionTrial` ごと消す。
+
+- JSON の 8〜11 と当たりの出たフレームが一致した。7フレーム目は当たらず、8フレーム目に1回、同じ名前の区間2つなら2回
+- 当て済みの相手を System の `runState` に持つ形で、1〜14フレーム目のどこへ巻き戻しても、その後の状態が全部同じ。`runState` を捨てて戻すと2回当たるので、`runState` は要る
+- `SpriteAnimation` の `time` は `(frame - 1) / 60` だと1コマずれる絵がある → 上の5の形に直した
+- 向きは `Motion.flipX` と `Renderer.flipX` の2か所に書く。ゲームの関数1つで2行なので、エンジンでまとめない。`Renderer.flipX` は絵をその場で返すので、体がコマの真ん中に無い絵は体ごとずれる(絵を真ん中に描く)
+- 技の終わりの空の1歩と、途中で替えた時に `EXIT` が出ないことが分かった → 上の「技の終わりと切り替え」に仕様として書いた
 
 ## 段階1-3 Resource の個別リセットとセーブ
 
