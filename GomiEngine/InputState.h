@@ -20,4 +20,11 @@ struct InputState
 	{
 		return this->key[static_cast<int>(key)] == 0 && this->deltakey[static_cast<int>(key)] != 0;
 	}
+	/// 同じ表示の2歩目以降に渡す入力にする(押した瞬間・離した瞬間・マウスの動きを消す。押しっぱなしは残る)
+	inline void carryToNextStep()
+	{
+		for (int i = 0; i < 256; i++) deltakey[i] = key[i];
+		mouse.deltaPosition = { 0, 0 };
+		mouse.deltaWheel = 0;
+	}
 };

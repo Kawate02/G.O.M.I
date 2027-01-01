@@ -1,46 +1,22 @@
 {
- "about": "技の数字(全体32フレーム・当たり8〜11)を JSON に書き、その通りに絵と当たりが出るかの試作。絵は仮の四角(灰=立ち・黄=構え・橙=当たり・青=戻り)。赤い半透明が当たりの箱、緑が的(当たると白く光る)、上の文字が今のフレームと区間",
+ "about": "固定ステップの時計(遅れた表示で World を何歩進めるかを決める部品)を足した回。まだ本体のループに繋いでいないので、画面は前と同じはず。映すのはいつもの通し(技の試作。絵は仮の四角: 灰=立ち・黄=構え・橙=当たり・青=戻り。赤い半透明が当たりの箱、緑が的、上の文字が今のフレームと区間)",
  "done": [
-  "samples/MotionTrial(見本のコピーに当たる試作用のプロジェクト)に、技のフレームを進めて当たりを出す System と、的2つのシーンを作った。エンジンのコードは変えていない",
-  "録画用のシーンでは1フレームを1秒に伸ばして全フレームを順に見せる",
-  "slash の絵のデータは灰1・黄6・橙4・青21フレーム。FRAME 1 が灰なのはデータどおり(絵の遅れではない)。2段(double)には絵を付けていないので前の絵のまま",
-  "技の途中へ巻き戻して流し直しても当たるフレームが同じことは、画面に操作が無いのでテストで確かめた(1〜14フレーム目のどこへ戻しても最後まで状態が同じ)"
+  "GomiEngine/FixedStep.h・.cpp に時計 FixedStepClock を足した。1表示1歩が基本で、遅れが1/60秒ぶん貯まった表示だけ余分に歩く(1表示に余分は3歩まで、残りは捨てる)。作った直後と reset() の次の1回は経過を見ずに1歩",
+  "InputState に carryToNextStep() を足した(押した瞬間・離した瞬間・マウスの動き・ホイールを消し、押しっぱなしは残す)",
+  "60 という数(TARGET_FPS)を Game.h から Const.h へ移し、MAX_CATCHUP_STEPS = 3 を足した。値は同じ",
+  "どれも本体とエディタのループからはまだ呼んでいない(次の工程で繋ぐ)。歩数と入力の正しさは窓なしのテスト tests/FixedStepTest.cpp で確かめた"
  ],
  "risk": [
   {
-   "what": "当たりが7フレーム目に出る・8フレーム目に出ない・8〜11の間に2回以上数える",
+   "what": "画面の進む速さが前と変わる(60 の置き場所を移したため。下の秒のとおりに進まない)",
    "runs": [
     1
    ]
   },
   {
-   "what": "絵の切り替わり(FRAME 2 で黄=構え・8 で橙=当たり・12 で青=戻り)がフレームの数字とずれる",
+   "what": "押した時の技の出方・当たった数が前と変わる(入力の構造体に関数を足したため)",
    "runs": [
     1
-   ]
-  },
-  {
-   "what": "左を向いた時に赤い箱が左へ出ない・左の的に当たらない",
-   "runs": [
-    3
-   ]
-  },
-  {
-   "what": "2段の当たりが FRAME 8〜9 と 14〜15 以外で出る・1つの区間で2回数える",
-   "runs": [
-    3
-   ]
-  },
-  {
-   "what": "技の途中([cancel] の外)の押しで技が頭に戻る・[cancel] の中で押しても次の技に替わらない",
-   "runs": [
-    3
-   ]
-  },
-  {
-   "what": "普通の速さで、右・左・2段・技の途中の出し直しの当たった数が合う",
-   "runs": [
-    2
    ]
   }
  ],
@@ -57,41 +33,9 @@
     "--replay-hold",
     "2"
    ],
-   "file": "samples/MotionTrial/tests/recordings/slow.json",
-   "seconds": 45,
-   "about": "1フレーム1秒。FRAME 1 は灰のまま(絵のデータが灰1フレーム)、FRAME 2 で構え(黄)、FRAME 8 で橙になり赤い箱が出て右の的が HITS 1 / LAST AT 8、FRAME 12 で青に戻り箱が消える。HITS は1のまま。FRAME 22 から [cancel]、最後は IDLE"
-  },
-  {
-   "program": "build/Debug/GomiEngine.exe",
-   "args": [
-    "--project",
-    "{project}/samples/MotionTrial",
-    "--replay",
-    "{file}",
-    "--replay-out",
-    "{tmp}",
-    "--replay-hold",
-    "2"
-   ],
    "file": "samples/MotionTrial/tests/recordings/pass.json",
    "seconds": 36,
    "about": "普通の速さの通し。4秒 右に1回(HITS 1)→7秒 2段(3)→10秒 左を向いて左の的1→13秒 左2段(3)→16秒 右で出し直しつき2回(5)→20秒 右1(6。途中の押しは効かない)→24秒 左(4)→27秒 右2段(8)"
-  },
-  {
-   "program": "build/Debug/GomiEngine.exe",
-   "args": [
-    "--project",
-    "{project}/samples/MotionTrial",
-    "--replay",
-    "{file}",
-    "--replay-out",
-    "{tmp}",
-    "--replay-hold",
-    "2"
-   ],
-   "file": "samples/MotionTrial/tests/recordings/slow_left.json",
-   "seconds": 57,
-   "about": "1フレーム1秒・左向き。約11秒 slash FRAME 8〜11 で赤い箱が左へ出て左の的が HITS 1。18秒 FRAME 15 の押しは効かず16へ進む。26秒 FRAME 22 [cancel] で押すと double FRAME 1 に替わる(絵は青のまま)。33秒 FRAME 8〜9 で HITS 2、39秒 14〜15 で HITS 3 / LAST AT 14。右の的は0のまま"
   }
  ]
 }

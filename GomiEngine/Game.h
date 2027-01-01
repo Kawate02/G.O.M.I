@@ -1,5 +1,6 @@
 #pragma once
 #include <memory>
+#include "Const.h"
 #include "IWindow.h"
 #include "IInput.h"
 #include "IDrawer.h"
@@ -51,8 +52,6 @@ private:
 
     void startReplay();
     int finishReplay(int lastFrame);
-
-    const int TARGET_FPS = 60;
 public:
     Game(std::unique_ptr<IWindow> w,
         std::unique_ptr<IInput> i,
