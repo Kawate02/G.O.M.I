@@ -4,6 +4,7 @@
     "BossFightControlSystem",
     "MotionSystem",
     "BossFightHitSystem",
+    "BossFightLoopSystem",
     "BossFightViewSystem",
     "RendererSystem"
   ],
@@ -17,7 +18,8 @@
         "Renderer": { "path": "images/box.png", "useCamera": false, "order": 1, "color": [0.7, 0.25, 0.25, 1] },
         "EntityTag": { "tags": ["UNIT"] },
         "Collision": { "type": "BOX", "size": [96, 160] },
-        "Boss": { "hp": 10 }
+        "Motion": { "motions": { "swing": "motions/boss_swing.json", "stab": "motions/boss_stab.json" }, "mirrorX": 48 },
+        "Boss": { "hp": 10, "attackDamage": 1, "attacks": ["swing", "stab"] }
       }
     },
     {
@@ -26,6 +28,7 @@
         "Transform": { "position": [260, 404, 0], "scale": [12, 24, 1] },
         "Renderer": { "path": "images/box.png", "useCamera": false, "order": 2 },
         "EntityTag": { "tags": ["UNIT", "PLAYER"] },
+        "Collision": { "type": "BOX", "size": [48, 96] },
         "Motion": {
           "motions": { "attack": "motions/attack.json", "dodge": "motions/dodge.json", "parry": "motions/parry.json" },
           "mirrorX": 24

@@ -1,0 +1,260 @@
+{
+  "frame": 451,
+  "resources": {
+    "BossLoop": {
+      "loop": 2
+    },
+    "BossRun": {
+      "parries": 1
+    },
+    "PlayerStatus": {
+      "hp": 3,
+      "items": {
+        "key": 1
+      }
+    }
+  },
+  "scene": "Boss",
+  "world": {
+    "entities": [
+      {
+        "components": {
+          "Name": {
+            "name": "wall"
+          },
+          "Renderer": {
+            "color": [
+              0.13,
+              0.14,
+              0.18,
+              1.0
+            ],
+            "enable": true,
+            "layer": 0,
+            "order": 0,
+            "path": "images/box.png",
+            "useCamera": false
+          },
+          "Transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              200.0,
+              125.0,
+              1.0
+            ]
+          }
+        }
+      },
+      {
+        "components": {
+          "Name": {
+            "name": "floor"
+          },
+          "Renderer": {
+            "color": [
+              0.3,
+              0.32,
+              0.36,
+              1.0
+            ],
+            "enable": true,
+            "layer": 0,
+            "order": 0,
+            "path": "images/box.png",
+            "useCamera": false
+          },
+          "Transform": {
+            "position": [
+              0.0,
+              500.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              200.0,
+              25.0,
+              1.0
+            ]
+          }
+        }
+      },
+      {
+        "components": {
+          "Boss": {
+            "attackDamage": 1,
+            "attacks": [
+              "swing",
+              "stab"
+            ],
+            "flash": 0,
+            "hp": 7,
+            "next": 0
+          },
+          "Collision": {
+            "offset": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "radius": 0.0,
+            "size": [
+              96.0,
+              160.0,
+              0.0
+            ],
+            "type": "BOX"
+          },
+          "EntityTag": {
+            "tags": [
+              "UNIT"
+            ]
+          },
+          "Motion": {
+            "flipX": true,
+            "frame": 47,
+            "mirrorX": 48.0,
+            "motion": "stab",
+            "motions": {
+              "stab": "motions/boss_stab.json",
+              "swing": "motions/boss_swing.json"
+            },
+            "paused": false
+          },
+          "Name": {
+            "name": "boss"
+          },
+          "Renderer": {
+            "color": [
+              0.7,
+              0.25,
+              0.25,
+              1.0
+            ],
+            "enable": true,
+            "layer": 0,
+            "order": 1,
+            "path": "images/box.png",
+            "useCamera": false
+          },
+          "Transform": {
+            "position": [
+              520.0,
+              340.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              24.0,
+              40.0,
+              1.0
+            ]
+          }
+        }
+      },
+      {
+        "components": {
+          "Collision": {
+            "offset": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "radius": 0.0,
+            "size": [
+              48.0,
+              96.0,
+              0.0
+            ],
+            "type": "BOX"
+          },
+          "EntityTag": {
+            "tags": [
+              "UNIT",
+              "PLAYER"
+            ]
+          },
+          "Fighter": {
+            "attackDamage": 1,
+            "dodgeSpeed": 720.0,
+            "flash": 0,
+            "maxX": 752.0,
+            "minX": 0.0,
+            "walkSpeed": 240.0
+          },
+          "Motion": {
+            "flipX": false,
+            "frame": 11,
+            "mirrorX": 24.0,
+            "motion": "dodge",
+            "motions": {
+              "attack": "motions/attack.json",
+              "dodge": "motions/dodge.json",
+              "parry": "motions/parry.json"
+            },
+            "paused": false
+          },
+          "Name": {
+            "name": "player"
+          },
+          "Renderer": {
+            "color": [
+              0.3,
+              0.9,
+              1.0,
+              0.85
+            ],
+            "enable": true,
+            "layer": 0,
+            "order": 2,
+            "path": "images/box.png",
+            "useCamera": false
+          },
+          "Transform": {
+            "position": [
+              536.0,
+              404.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "scale": [
+              12.0,
+              24.0,
+              1.0
+            ]
+          }
+        }
+      }
+    ],
+    "systems": [
+      "CollisionSystem",
+      "BossFightControlSystem",
+      "MotionSystem",
+      "BossFightHitSystem",
+      "BossFightLoopSystem",
+      "BossFightViewSystem",
+      "RendererSystem"
+    ],
+    "ui": []
+  }
+}

@@ -209,8 +209,10 @@ add_dependencies(GomiEngine DemoGame)
 add_executable(BossSampleTest tests/BossSampleTest.cpp GomiEngine/utf8.manifest)
 target_link_libraries(BossSampleTest PRIVATE GomiCore)
 target_compile_definitions(BossSampleTest PRIVATE GOMI_DEMO_DIR="${GOMI_SAMPLE_PROJECT}")
-add_dependencies(BossSampleTest DemoGame)
+add_dependencies(BossSampleTest DemoGame GomiEngine GomiEditor)
 add_test(NAME BossSampleTest COMMAND BossSampleTest)
+# 見本の記録 boss.json を本体で2回・エディタで1回流す分(exe を起動するので別に流す)
+add_test(NAME BossReplayTest COMMAND BossSampleTest --replay)
 
 # SaveDataTest が本体とエディタで動かす、セーブを使うゲーム(tests/save_sample)。DemoGame と同じ置き方
 set(GOMI_SAVE_SAMPLE ${CMAKE_CURRENT_SOURCE_DIR}/tests/save_sample)

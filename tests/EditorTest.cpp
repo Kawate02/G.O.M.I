@@ -439,8 +439,8 @@ int main()
 		editor.stop();
 		save.setMemoryOnly(false);
 
-		// 見本の resources.json はゲームのコードの PlayerStatus を書いているので、コードを読まないこのテストでは読めない(値は今のまま)
-		CHECK(!editor.loadResources(error) && error.find("resources.json: unknown resource \"PlayerStatus\"") != std::string::npos);
+		// 見本の resources.json はゲームのコードの型(PlayerStatus など)を書いているので、コードを読まないこのテストでは読めない(値は今のまま)
+		CHECK(!editor.loadResources(error) && error.find("resources.json: unknown resource \"") != std::string::npos);
 		CHECK(editor.getResourceError() == error && editor.getResourceField("TestStatus", "hp") == 8);
 		// 初期値の編集: 元に戻す・やり直す・未保存の印
 		editor.getResources().reset();

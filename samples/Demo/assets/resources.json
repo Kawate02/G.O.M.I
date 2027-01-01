@@ -1,3 +1,5 @@
 {
-  "PlayerStatus": { "hp": 3, "items": { "key": 1 } }
+  "PlayerStatus": { "hp": 3, "items": { "key": 1 } },
+  "BossRun": { "hp": 3, "parries": 0 },
+  "BossLoop": { "loop": 1 }
 }
