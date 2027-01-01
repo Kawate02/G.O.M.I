@@ -2,6 +2,7 @@
 #include "MeshFactory.h"
 #include "ModelLoader.h"
 #include "AnimationClip.h"
+#include "MotionClip.h"
 
 ImageResource ResourceManager::loadImage(IDrawer& drawer, const AssetID& assetID)
 {
@@ -99,6 +100,7 @@ void ResourceManager::unloadAll()
     sounds.clear();
     meshes.clear();
     AnimationClip::clearCache();
+    MotionClip::clearCache();
 }
 
 ResourceManager& ResourceManager::getInstance()

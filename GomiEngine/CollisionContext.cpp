@@ -88,21 +88,47 @@ bool CollisionContext::blocked(World& world, const Entity& self, const Vec3& pos
 
 CollisionHit CollisionContext::queryAt(World& world, const Entity& self, TagSet selfTag, TagSet otherTag, const Vec3& postmove)
 {
-	CollisionHit hit;
 	auto& tags = world.getComponentManager().getComponentArray<EntityTagComponent>();
 	auto& collision = world.getComponentManager().getComponentArray<CollisionComponent>();
 	if (!tags.hasComponent(self) || !tags.getComponent(self).has(selfTag) || !collision.hasComponent(self))
 	{
-		return hit; //自分がタグを持っていなければ何にも当たらない
+		return {}; //自分がタグを持っていなければ何にも当たらない
 	}
-	auto& tf = world.getComponentManager().getComponentArray<TransformComponent>();
-	auto& selftf = tf.getComponent(self);
+	auto& selftf = world.getComponentManager().getComponentArray<TransformComponent>().getComponent(self);
 	auto& selfcol = collision.getComponent(self);
+	return { search(world, bounds(selftf, selfcol, postmove), otherTag, self, [&](const TransformComponent& othertf, const CollisionComponent& othercol)
+		{
+			bool selfSphere = selfcol.type == CollisionType::SPHERE;
+			bool otherSphere = othercol.type == CollisionType::SPHERE;
+			if (selfSphere && otherSphere) return checkSphere(makeSphere(selftf, selfcol, postmove), makeSphere(othertf, othercol));
+			if (!selfSphere && !otherSphere) return checkAABB(makeBox(selftf, selfcol, postmove), makeBox(othertf, othercol));
+			if (selfSphere) return checkSphereAABB(makeSphere(selftf, selfcol, postmove), makeBox(othertf, othercol));
+			return checkSphereAABB(makeSphere(othertf, othercol), makeBox(selftf, selfcol, postmove));
+		}) };
+}
 
-	//移動後の位置が入るマスと、その周り(上下左右前後の 27 マス)を調べる
+CollisionHit CollisionContext::queryBox(World& world, const Box& box, TagSet otherTag, std::optional<Entity> ignore)
+{
+	CollisionHit hit = { search(world, box, otherTag, ignore, [&](const TransformComponent& othertf, const CollisionComponent& othercol)
+		{
+			if (othercol.type == CollisionType::SPHERE) return checkSphereAABB(makeSphere(othertf, othercol), box);
+			return checkAABB(box, makeBox(othertf, othercol));
+		}) };
+	std::sort(hit.entities.begin(), hit.entities.end());
+	return hit;
+}
+
+std::vector<Entity> CollisionContext::search(World& world, const Box& area, TagSet otherTag, std::optional<Entity> ignore,
+	const std::function<bool(const TransformComponent&, const CollisionComponent&)>& touching)
+{
+	std::vector<Entity> found;
+	auto& tags = world.getComponentManager().getComponentArray<EntityTagComponent>();
+	auto& collision = world.getComponentManager().getComponentArray<CollisionComponent>();
+	auto& tf = world.getComponentManager().getComponentArray<TransformComponent>();
+
+	//area が入るマスと、その周り(上下左右前後の 27 マス)を調べる
 	std::vector<Entity> visited;
-	Box selfBounds = bounds(selftf, selfcol, postmove);
-	for (auto& c : toCell(selfBounds.min, selfBounds.max - selfBounds.min, CELL_SIZE))
+	for (auto& c : toCell(area.min, area.max - area.min, CELL_SIZE))
 	{
 		for (int dz = -1; dz <= 1; dz++)
 		for (int dy = -1; dy <= 1; dy++)
@@ -112,24 +138,14 @@ CollisionHit CollisionContext::queryAt(World& world, const Entity& self, TagSet 
 			if (it == grid.end()) continue;
 			for (auto& otherE : it->second)
 			{
-				if (otherE == self) continue;//自分自身は無視
+				if (ignore && otherE == *ignore) continue;//自分自身は無視
 				if (std::find(visited.begin(), visited.end(), otherE) != visited.end()) continue;//既に見たエンティティは無視
 				if (!world.alive(otherE)) continue;//生きてないエンティティは無視
 				visited.push_back(otherE);
 				if (!tags.hasComponent(otherE) || !tags.getComponent(otherE).has(otherTag) || !collision.hasComponent(otherE)) continue;//タグが合わない
-
-				auto& othertf = tf.getComponent(otherE);
-				auto& othercol = collision.getComponent(otherE);
-				bool selfSphere = selfcol.type == CollisionType::SPHERE;
-				bool otherSphere = othercol.type == CollisionType::SPHERE;
-				bool touching;
-				if (selfSphere && otherSphere) touching = checkSphere(makeSphere(selftf, selfcol, postmove), makeSphere(othertf, othercol));
-				else if (!selfSphere && !otherSphere) touching = checkAABB(makeBox(selftf, selfcol, postmove), makeBox(othertf, othercol));
-				else if (selfSphere) touching = checkSphereAABB(makeSphere(selftf, selfcol, postmove), makeBox(othertf, othercol));
-				else touching = checkSphereAABB(makeSphere(othertf, othercol), makeBox(selftf, selfcol, postmove));
-				if (touching) hit.entities.push_back(otherE);
+				if (touching(tf.getComponent(otherE), collision.getComponent(otherE))) found.push_back(otherE);
 			}
 		}
 	}
-	return hit;
+	return found;
 }

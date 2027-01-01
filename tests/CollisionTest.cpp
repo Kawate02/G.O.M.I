@@ -105,6 +105,36 @@ int main()
 		Entity far = env.add({ 5000, 5000, 5000 }, sphere(1), tag("UNIT"));
 		CHECK(!env.hits(far, { 0, -10, 0 }));
 	}
+	// queryBox: 箱と重なる相手を Entity の順で返す。ignore を渡さなければ、最初に作った {0,0} も結果に入る
+	{
+		Env env;
+		Entity first = env.add({ 0, 0, 0 }, box({ 10, 10, 0 }), tag("WALL"));
+		Entity second = env.add({ 5, 0, 0 }, box({ 10, 10, 0 }), tag("WALL"));
+		env.add({ 0, 0, 0 }, box({ 10, 10, 0 }), tag("ENEMY"));    // タグ違い
+		env.add({ 300, 0, 0 }, box({ 10, 10, 0 }), tag("WALL"));   // 遠い
+		Entity ball = env.add({ 20, 5, 0 }, sphere(6), tag("WALL"));
+		env.world.col().createGrid(env.world);
+		CHECK((first == Entity{ 0, 0 }));
+		const Box area = { { 2, 2, 0 }, { 15, 8, 0 } };
+		CHECK((env.world.col().queryBox(env.world, area, tag("WALL")).entities == std::vector<Entity>{ first, second, ball }));
+		CHECK((env.world.col().queryBox(env.world, area, tag("WALL"), first).entities == std::vector<Entity>{ second, ball }));
+		CHECK((env.world.col().queryBox(env.world, area, tag("WALL"), second).entities == std::vector<Entity>{ first, ball }));
+		CHECK(env.world.col().queryBox(env.world, { { 2, 2, 5 }, { 15, 8, 5 } }, tag("WALL")).entities.empty()); // z が違う
+		CHECK(env.world.col().queryBox(env.world, area, TagSet{}).entities.empty());
+	}
+	// queryBox の順は、消して ComponentArray の並びが変わっても Entity の順のまま。queryAt が返す順(登録した順)は変えない
+	{
+		Env env;
+		Entity me = env.add({ 0, 0, 0 }, box({ 10, 10, 0 }), tag("UNIT"));
+		Entity dead = env.add({ 50, 50, 0 }, box({ 1, 1, 0 }), tag("ENEMY"));
+		Entity near1 = env.add({ 1, 0, 0 }, box({ 10, 10, 0 }), tag("WALL"));
+		Entity near2 = env.add({ 2, 0, 0 }, box({ 10, 10, 0 }), tag("WALL"));
+		env.world.destroyEntity(dead);
+		env.world.update(0, false); // 消えた ID の掃除(末尾の near2 が前へ移る)
+		env.world.col().createGrid(env.world);
+		CHECK((env.world.col().queryBox(env.world, { { 0, 0, 0 }, { 10, 10, 0 } }, tag("WALL"), me).entities == std::vector<Entity>{ near1, near2 }));
+		CHECK((env.world.col().queryAt(env.world, me, tag("UNIT"), tag("WALL")).entities == std::vector<Entity>{ near2, near1 }));
+	}
 	// BLOCK: ルールの a 側も b 側も止まる。TRIGGER のルールでは止まらない
 	{
 		Env env;
