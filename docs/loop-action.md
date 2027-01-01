@@ -309,7 +309,7 @@ std::function<void(void* dst, void* src)> assign;
 
 - 手順は3つとも同じ。別の所に既定値の実体を作る → そこへ `resources.json` の初期値(と、ロードならセーブの値)を入れる → 間違いが無ければ、今の実体へ `ResourceInfo::assign` で中身を移す。間違いがあれば例外を出し、今の実体には触らない
 - この形にするのは、新しい `resetToInitial(name)`・`resetToInitialWith` と、今ある `reset`(全部を戻す `resetToInitial()` と、エディタの巻き戻し `restorePlayState` が使う)。`reset` もゲームが System の途中で呼べるため。戻った値は今と同じで、変わるのは参照が生きたままになることだけ
-- `restore` と `clear` は今のまま実体を作り替える・消す。呼ぶのはエディタだけで(■ 停止・ゲームのコードの差し替え)、歩と歩の間にしか呼ばれない。だから決まりは「Resource の参照を歩をまたいで持たない(System のメンバーに覚えない)。歩の中では持ったままでよい」
+- `restore` と `clear` は今のまま実体を作り替える・消す。呼ぶのはエディタだけで(■ 停止・元に戻す/やり直し・ゲームのコードの差し替え)、歩と歩の間にしか呼ばれない。だから決まりは「Resource の参照を歩をまたいで持たない(System のメンバーに覚えない)。歩の中では持ったままでよい」
 - `resetToInitialWith` が項目を飛ばす時は、読む前の値(初期値)を取っておき、読めなかった項目にはそれを書き戻す(途中まで読んだ値を残さない)。`restore` をそのまま呼ぶと先に全部が型の既定値になり `resources.json` の初期値が消えるので、`restore` は使わない
 - Resource の型は代入で移せること(`add<T>` で `assign` を作るので、移せない型はコンパイルで分かる)
 
@@ -354,8 +354,8 @@ public:
 置き場と名前
 
 - 置き場: `%LOCALAPPDATA%/GOMI/<project.json の name。無ければプロジェクトのフォルダ名>/`。`--save-dir <フォルダ>` で変えられる
-- `name` が無い時はフォルダ名を使うので、フォルダを置き直すとセーブが無いことになり、同じフォルダ名の別のゲームと混ざる。だから置き場を最初に決めた時に、`name` が無ければログに1回だけ知らせる(「project.json に name が無いので、セーブの置き場にフォルダ名を使う」)。エラーにはしない(`name` の無い今のプロジェクトがそのまま動くように)。段階1の見本 `samples/Demo/project.json` には `"name": "Demo"` を書く
-- `name` はフォルダの名前になるので、次のどれかなら `Project` が読んだ時に `project.json: name: 理由` の例外にする(起動の時に分かる): 文字列でない・空・64文字より長い・`\ / : * ? " < > |` か制御文字を含む・頭か末尾が空白か `.`・`.` と `..`・Windows の予約の名前(`CON`・`NUL`・`COM1` など)。日本語の名前は使える。`name` は UTF-8 として扱い、パスにする時は `AssetDatabase.cpp` と同じく `std::filesystem::path(std::u8string(...))` で作る(`std::filesystem::path(std::string)` は Windows の ANSI のコードページで読まれ、文字が化けるため。`u8path` は C++20 で非推奨)。`--save-dir` の値も UTF-8 で同じに作る
+- `name` が無い時はフォルダ名を使うので、フォルダを置き直すとセーブが無いことになり、同じフォルダ名の別のゲームと混ざる。だから置き場を最初に決めた時に、`name` が無ければログに1回だけ知らせる(「project.json に name が無いので、セーブの置き場にフォルダ名を使う」)。エラーにはしない(`name` の無い今のプロジェクトがそのまま動くように)。見本 `samples/Demo/project.json` には `name` を書かない。`tools/release.sh` が見本をそのままひな形にコピーし、ランチャーの `createProject` は `engine` しか書き換えないので、見本に `name` を書くと、ひな形から作ったゲームが全部同じ置き場になるため(書かなければ、ランチャーで付けたフォルダ名がゲームごとの置き場になる)。ランチャーの複製(`duplicateProject`)は `project.json` をそのまま写すので、`name` を書いたプロジェクトの複製は元とセーブを共有する(分けたい時は複製の `name` を変える。ランチャーは変えない)
+- `name` はフォルダの名前になるので、次のどれかなら `Project` が読んだ時に `project.json: name: 理由` の例外にする(起動の時に分かる): 文字列でない・空・64文字より長い・`\ / : * ? " < > |` か制御文字を含む・頭か末尾が空白か `.`・`.` と `..`・Windows の予約の名前(`CON`・`NUL`・`COM1` など)。日本語の名前は使える。`name` は UTF-8 として扱い、パスにする時は `AssetDatabase.cpp` と同じく `std::filesystem::path(std::u8string(...))` で作る(`std::filesystem::path(std::string)` は Windows の ANSI のコードページで読まれる。今の exe は `GomiEngine/utf8.manifest` でそのコードページを UTF-8 にしているので化けないが、マニフェストに頼らない既存の書き方に揃える。`u8path` は C++20 で非推奨)。`--save-dir` の値も UTF-8 で同じに作る
 - `slot` に使える字は英数字と `_`・`-`、1〜64文字。それ以外を渡したら4つの関数とも `std::invalid_argument`(コードの間違いなので、黙って別の名前にしない)。メモリだけの間も同じ
 
 書く・読む
@@ -372,14 +372,14 @@ public:
 - `setMemoryOnly(true)` の間は `save`・`load`・`exists`・`erase` の4つとも本物のファイルを見ない・触らない。始めはセーブが1つも無い状態で(本物のセーブがあっても `exists` は false・`load` は `None`)、その中で `save` した分は `load`・`exists` で見え、`erase` で消える。再現テストの中で「はじめから」を選んでも本物のセーブは消えない
 - 本体: `--record` か `--replay` がある時、最初のシーンを読む前に `setMemoryOnly(true)`。終わりまでそのまま(1回の起動で流す記録は1本)
 - エディタ: ● 記録の間と、再現テスト(流す・基準を作り直す・全部流す)の間。普通の ▶ 再生は本物のファイルを読み書きする(ゲームと同じに、前に遊んだセーブから試せるように)
-  - 始める時: `startRecording`・`startReplay` が `editor->play()` の直前に `setMemoryOnly(true)` と `clearMemory()` を呼ぶ。続けて何本も流す時も、最初から流し直す時も `startReplay` を通るので、1本ごとに空から始まる
-  - 終える時: 再生そのものを止めた時に `setMemoryOnly(false)`。記録は `finishRecording`、再現テストは `afterReplayFrame` が「再生が止まった」と見て `replayRun` を捨てる所と、`startReplay` が読み込みに失敗して戻る所。再現テストが最後のフレームまで流れた後は一時停止しているだけで、`▶ 再開` で続きを動かせるので、そこではまだ戻さない
+  - 始める時: `startRecording`・`startReplay` が、シーンを読み直す `editor->open()` の前に `setMemoryOnly(true)` と `clearMemory()` を呼ぶ(前の再生を `editor->stop()` で止めた後)。`play()` の直前では遅い。`open` が World を作り直して全部の System の `initialize` を動かすので、そこで `exists`・`load` を呼ぶゲーム(タイトルの「つづきから」)が本物のセーブを見てしまい、本体(最初のシーンを読む前)と結果が食い違うため。続けて何本も流す時も、最初から流し直す時も `startReplay` を通るので、1本ごとに空から始まる
+  - 終える時: 再生そのものを止めた時に `setMemoryOnly(false)`。記録は `finishRecording`、再現テストは `afterReplayFrame` が「再生が止まった」と見て `replayRun` を捨てる所。始められずに戻る所(`startRecording`・`startReplay` の `open` の失敗、`startReplay` の記録の読み込みの失敗)でも false に戻す。再現テストが最後のフレームまで流れた後は一時停止しているだけで、`▶ 再開` で続きを動かせるので、そこではまだ戻さない
   - 巻き戻し: `SceneEditor::playState()` に `"saves": SaveData::memoryState()` を足し、`restorePlayState` が `restoreMemoryState` で戻す(キーが無い状態は空として戻す)。60フレームごとの覚えにメモリのセーブも入るので、300フレーム目で `save` する記録を100フレーム目へ戻して流し直しても、それより前の `load` は未来のセーブを見ない。確認点の状態の JSON(`checkpointState`)には入れない(既存の基準を変えないため)
 
 ### 触るファイル
 
 - 足す: `GomiEngine/SaveData.h`・`SaveData.cpp`、`tests/SaveDataTest.cpp`
-- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット・`resetToInitialWith`・`ResourceInfo::assign`・`reset` を中身の書き換えにする)、`Game.cpp`・`DebugOptions.cpp`(`--save-dir`、`--record`・`--replay` で `setMemoryOnly`)、`Editor/EditorApp.cpp`(記録と再現テストで `setMemoryOnly`・`clearMemory`)、`GomiEngine/SceneEditor.cpp`(`playState`・`restorePlayState` にメモリのセーブ)、`Project.h`・`Project.cpp`(`project.json` の `name` を確かめて返す口。今は読む所が無い)、`samples/Demo/project.json`(`name`)、`tests/GameModuleTest.cpp`・`tests/EditorTest.cpp`(検証)、`CMakeLists.txt`
+- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット・`resetToInitialWith`・`ResourceInfo::assign`・`reset` を中身の書き換えにする)、`Game.cpp`・`DebugOptions.h`・`.cpp`(`--save-dir` の値を持ち `setDir` へ渡す、`--record`・`--replay` で `setMemoryOnly`)、`Editor/EditorApp.cpp`(起動の時に `--save-dir` を `setDir` へ渡す、記録と再現テストで `setMemoryOnly`・`clearMemory`)、`GomiEngine/SceneEditor.cpp`(`playState`・`restorePlayState` にメモリのセーブ)、`Project.h`・`Project.cpp`(`project.json` の `name` を確かめて返す口。今は読む所が無い)、`tests/GameModuleTest.cpp`・`tests/EditorTest.cpp`(検証)、`CMakeLists.txt`
 - 消す: `GomiEngine/AppData.h`・`AppData.cpp`
 
 ### やらないこと
@@ -410,8 +410,10 @@ public:
 - 検証: 再生の中で `save` → `load` → 値が戻る
 - 検証: 本物のセーブがある状態でメモリだけにする → `exists` は false・`load` は `None`。その中で `save` → `erase` → `exists` は false で、本物のファイルは中身がそのまま
 - 検証: メモリだけの間に `save` → `memoryState()` を取る → もう一度 `save`(別の値) → `restoreMemoryState` → `load` で最初の値が戻る
-- 検証(エディタ): 再生中に `playState()` を取る → `save` → `restorePlayState` → `exists` が false(巻き戻すとメモリのセーブも戻る)
-- 検証(エディタ): 再現テストを続けて2本流す(1本目が `save` する) → 2本目の頭で `exists` が false。再生を止めた後は `isMemoryOnly()` が false
+- 検証: メモリだけの間に `save` → `clearMemory()` → `exists` が false。`setMemoryOnly(false)` → `isMemoryOnly()` が false で、もう一度 `setMemoryOnly(true)` にしても `exists` は false
+- 検証(`tests/EditorTest.cpp`): `setMemoryOnly(true)` にしてから再生し、`playState()` を取る → `save` → `restorePlayState` → `exists` が false(巻き戻すとメモリのセーブも戻る)
+- 検証(エディタの画面。`EditorApp` は `GomiEditor.exe` にしか入っていないので、`GOMI_HIDDEN=1` の `GomiEditor.exe` を `--command` の `replay.run` で動かす): 最初のシーンの `initialize` で `exists` を見て、途中で `save` する見本の記録を、セーブを1つ置いたフォルダを `--save-dir` に渡して流す → 基準と一致し(本体の `--replay` と同じ結果)、フォルダの中身が流す前と同じ
+- 検証: ひな形(`samples/Demo`)の `project.json` に `name` が無い(ランチャーで作った2つのプロジェクトのセーブの置き場が別のフォルダ名になる)
 
 ## 段階2・段階3(形の案と段階1との境目)
 
