@@ -1,0 +1,13 @@
+{
+  "systems": ["SaveSampleSystem", "RendererSystem"],
+  "entities": [
+    {
+      "components": {
+        "Name": { "name": "ground" },
+        "Transform": { "position": [0, 396, 0], "scale": [50, 13, 1] },
+        "Renderer": { "path": "images/flower.png", "useCamera": false, "color": [0.25, 0.5, 0.3, 1] }
+      }
+    }
+  ],
+  "ui": []
+}

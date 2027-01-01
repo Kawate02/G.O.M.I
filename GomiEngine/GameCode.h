@@ -13,12 +13,14 @@
 //   }
 //
 // Resource(上の PlayerStatus)はシーンをまたいで残るデータ。System からは world.resource<PlayerStatus>() で読み書きする。
-// 初期値は assets/resources.json に { "PlayerStatus": { "hp": 10 } } のように書く
+// 初期値は assets/resources.json に { "PlayerStatus": { "hp": 10 } } のように書く。
+// 全部の Resource をファイルに残すのは SaveData::getInstance().save(world.getResources())、戻すのは load
 //
 // エディタは game/ の保存を見てビルドし、開いたまま読み直す。ゲームの exe は起動時に読む
 #include "ComponentRegistry.h"
 #include "SystemRegistry.h"
 #include "ResourceRegistry.h"
+#include "SaveData.h"
 #include "ISystem.h"
 #include "World.h"
 

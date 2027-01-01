@@ -277,6 +277,7 @@ private:
 	std::filesystem::path replayDir() const;
 	void refreshReplays(bool force = false);
 	bool canStartReplay(std::string* reason = nullptr) const;
+	bool openForReplay(const std::string& scene, std::string& error);
 	void startRecording();
 	void finishRecording();
 	void startReplay(const std::string& name, ReplayCheck::Mode mode, bool fast);

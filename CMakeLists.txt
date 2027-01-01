@@ -184,7 +184,7 @@ target_compile_definitions(LauncherTest PRIVATE GOMI_LAUNCHER_TEST_DIR="${CMAKE_
 
 # --- テスト(ctest で実行) ---
 enable_testing()
-foreach(test ComponentArrayTest ReflectionTest SceneTest CollisionTest ModelTest EditorTest ReplayTest GameModuleTest AnimationTest TextLayoutTest FixedStepTest MotionTest)
+foreach(test ComponentArrayTest ReflectionTest SceneTest CollisionTest ModelTest EditorTest ReplayTest GameModuleTest AnimationTest TextLayoutTest FixedStepTest MotionTest SaveDataTest)
     add_executable(${test} tests/${test}.cpp GomiEngine/utf8.manifest)
     target_link_libraries(${test} PRIVATE GomiCore)
     add_test(NAME ${test} COMMAND ${test})
@@ -204,6 +204,15 @@ add_library(DemoGame SHARED GomiEngine/game_entry/GameEntry.cpp ${DEMO_GAME_SOUR
 target_link_libraries(DemoGame PRIVATE GomiCore)
 set_target_properties(DemoGame PROPERTIES OUTPUT_NAME GomiGame RUNTIME_OUTPUT_DIRECTORY $<1:${GOMI_SAMPLE_PROJECT}/build/bin>)
 add_dependencies(GomiEngine DemoGame)
+
+# SaveDataTest が本体とエディタで動かす、セーブを使うゲーム(tests/save_sample)。DemoGame と同じ置き方
+set(GOMI_SAVE_SAMPLE ${CMAKE_CURRENT_SOURCE_DIR}/tests/save_sample)
+add_library(SaveSampleGame SHARED GomiEngine/game_entry/GameEntry.cpp ${GOMI_SAVE_SAMPLE}/game/SaveSample.cpp)
+target_link_libraries(SaveSampleGame PRIVATE GomiCore)
+set_target_properties(SaveSampleGame PROPERTIES OUTPUT_NAME GomiGame RUNTIME_OUTPUT_DIRECTORY $<1:${GOMI_SAVE_SAMPLE}/build/bin>
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/save-sample)
+add_dependencies(SaveDataTest SaveSampleGame GomiEngine GomiEditor)
+target_compile_definitions(SaveDataTest PRIVATE GOMI_SAVE_SAMPLE_DIR="${GOMI_SAVE_SAMPLE}")
 
 # 見本のプロジェクトの操作の記録(samples/Demo/tests/replays/*.json)を流し、確認点の画面と状態を基準と比べる。基準を作り直す時は
 #   GomiEngine --project samples/Demo --replay samples/Demo/tests/replays/<名前>.json --replay-update

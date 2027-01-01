@@ -8,6 +8,7 @@
 #include "ResourceManager.h"
 #include "AnimationClip.h"
 #include "SceneLoader.h"
+#include "SaveData.h"
 #include "Random.h"
 
 #include <imgui_internal.h>
@@ -120,6 +121,7 @@ EditorApp::EditorApp(const DebugOptions& options) : debug(options)
 		if (gameCode->enabled() && (debug.maxFrames <= 0 || gameCode->needsFirstBuild())) gameCode->startBuild();
 	}
 
+	SaveData::getInstance().setDir(debug.saveDir); //シーンを開くと System の initialize が動くので、その前に決める
 	editor = std::make_unique<SceneEditor>(inputState, renderQueue, audioQueue);
 	if (!debug.startWorld.empty())
 	{
@@ -1920,13 +1922,24 @@ bool EditorApp::canStartReplay(std::string* reason) const
 	return true;
 }
 
+//記録・再現テストを始めるシーンを開く。本体の --record・--replay と同じに、本物のセーブに触らず、セーブは1つも無く、Resource は resources.json の値から始める。
+//開くと System の initialize が動くので、どちらも先に決める(Resource には、止めている間に開いた時の initialize が読んだ本物のセーブの値が残っていることがある)
+bool EditorApp::openForReplay(const std::string& scene, std::string& error)
+{
+	SaveData::getInstance().setMemoryOnly(true);
+	SaveData::getInstance().clearMemory();
+	if (editor->loadResources(error) && editor->open(scene, error)) return true;
+	SaveData::getInstance().setMemoryOnly(false);
+	return false;
+}
+
 void EditorApp::startRecording()
 {
 	if (!canStartReplay()) return;
 	if (editor->isPlaying()) editor->stop();
 	//ゲームと同じに、ファイルから読み直したばかりの状態から始める
 	std::string error, path = editor->getPath();
-	if (!editor->open(path, error))
+	if (!openForReplay(path, error))
 	{
 		log("記録を始められませんでした: " + error, LogLevel::Error);
 		return;
@@ -1951,6 +1964,7 @@ void EditorApp::finishRecording()
 		openRecordSave = true;
 	}
 	recorder.reset();
+	SaveData::getInstance().setMemoryOnly(false);
 }
 
 void EditorApp::startReplay(const std::string& name, ReplayCheck::Mode mode, bool fast)
@@ -1967,6 +1981,7 @@ void EditorApp::startReplay(const std::string& name, ReplayCheck::Mode mode, boo
 	}
 	catch (const std::exception& e)
 	{
+		SaveData::getInstance().setMemoryOnly(false); //前の再現テストが最後まで流れて止まっていた時
 		log(std::string("再現テストを読めませんでした: ") + e.what(), LogLevel::Error);
 		return;
 	}
@@ -1976,7 +1991,7 @@ void EditorApp::startReplay(const std::string& name, ReplayCheck::Mode mode, boo
 		scene = Project::getInstance().read().value("startScene", std::string());
 	}
 	std::string error;
-	if (!editor->open(SceneLoader::scenePath(scene), error))
+	if (!openForReplay(SceneLoader::scenePath(scene), error))
 	{
 		log("再現テストのシーンを開けませんでした: " + error, LogLevel::Error);
 		return;
@@ -2064,6 +2079,7 @@ void EditorApp::afterReplayFrame()
 		if (!run.finished) endReplay();
 		replayRun.reset();
 		replayQueue.clear();
+		SaveData::getInstance().setMemoryOnly(false); //最後まで流れただけの間(▶ 再開で続きが動く)は戻さない
 		return;
 	}
 	int frame = editor->getPlayFrame();

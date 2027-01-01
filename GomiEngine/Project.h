@@ -47,6 +47,12 @@ public:
 	Json read() const;
 
 	/// <summary>
+	/// project.json の name(セーブの置き場のフォルダ名になる)。無ければ空。
+	/// フォルダ名に使えない名前は「project.json: name: 理由」の例外(open も同じ例外を出すので、起動の時に分かる)
+	/// </summary>
+	std::string name() const;
+
+	/// <summary>
 	/// project.json の engine(このプロジェクトを開くエンジンのバージョン、例: "0.1.0")。無ければ空
 	/// </summary>
 	std::string engineVersion() const;

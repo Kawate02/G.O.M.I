@@ -73,6 +73,11 @@ std::optional<std::string> DebugOptions::parse(const std::vector<std::string>& a
 
 		if (opt == "--world") startWorld = value;
 		else if (opt == "--project") projectDir = value;
+		else if (opt == "--save-dir")
+		{
+			if (value.empty()) return "bad --save-dir: (empty)";
+			saveDir = std::filesystem::path(std::u8string(value.begin(), value.end()));
+		}
 		else if (opt == "--record") recordPath = value;
 		else if (opt == "--replay") replayPath = value;
 		else if (opt == "--replay-out") replayOut = value;

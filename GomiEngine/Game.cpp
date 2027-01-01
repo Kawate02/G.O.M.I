@@ -3,6 +3,7 @@
 #include "ComponentRegistry.h"
 #include "SystemRegistry.h"
 #include "SceneLoader.h"
+#include "SaveData.h"
 #include "Random.h"
 #include <chrono>
 #include <cmath>
@@ -12,6 +13,9 @@
 
 void Game::init()
 {
+	//最初のシーンの initialize がセーブを見る前に決める。記録・再生の間は本物のセーブに触らない(終わりまでそのまま)
+	SaveData::getInstance().setDir(debug.saveDir);
+	SaveData::getInstance().setMemoryOnly(!debug.recordPath.empty() || !debug.replayPath.empty());
 	registerBuiltinComponents();
 	registerBuiltinSystems();
 	//ゲームのコードは exe の隣の GomiGame.dll(書き出したゲーム)、無ければプロジェクトのビルドしたもの(あれば)

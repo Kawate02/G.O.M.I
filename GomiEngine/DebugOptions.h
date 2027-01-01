@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 /// 動作確認用の起動オプション。人が触らなくても画面遷移や操作を再現してスクリーンショットを残せる。
 /// フレームの番号は、本体では World の歩の番号、エディタでは画面の表示の番号
 ///   --project <フォルダ>           開くプロジェクト(project.json のあるフォルダ。省略時は exe の隣、無ければ見本のプロジェクト)
+///   --save-dir <フォルダ>          セーブ(SaveData)の置き場(省略時は %LOCALAPPDATA%/GOMI/<project.json の name かフォルダ名>)。--record・--replay の間は読み書きしない
 ///   --world <名前>                 最初に開く World(省略時は最初に登録したもの)
 ///   --frames <n>                   n フレーム目で終了(遅れて余分に歩いた表示では n を少し超えることがある。ちょうどで止めるなら --fixed-dt も付ける)
 ///   --fixed-dt <fps>               deltaTime を 1/fps 秒に固定する(実行のたびに同じ画面になる)
@@ -68,6 +70,7 @@ private:
 public:
 	std::string startWorld;
 	std::string projectDir;
+	std::filesystem::path saveDir; //--save-dir(空なら既定の置き場)
 	int select = -1;
 	int maxFrames = 0;
 	float fixedDeltaTime = 0.0f; //0 なら 1/60 秒(遅れたら allowsCatchUp の時だけ余分に歩く)

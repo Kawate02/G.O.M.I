@@ -4,6 +4,7 @@
 #include "ComponentRegistry.h"
 #include "SystemRegistry.h"
 #include "ResourceRegistry.h"
+#include "SaveData.h"
 #include "AnimationClip.h"
 #include "FixedStep.h"
 #include <algorithm>
@@ -14,6 +15,18 @@
 struct TestStatus
 {
 	int hp = 10;
+};
+
+/// <summary>initialize で Resource とセーブを変えるゲームのつもり(巻き戻しでも World を作り直すので動く)</summary>
+class TestInitializeSystem : public ISystem
+{
+public:
+	void initialize(World& world) override
+	{
+		world.resource<TestStatus>().hp = 77;
+		SaveData::getInstance().save(world.getResources());
+	}
+	void update(World&, int, float) override {}
 };
 
 static int failures = 0;
@@ -397,6 +410,34 @@ int main()
 		editor.world().resource<TestStatus>().hp = 1;
 		editor.stop();
 		CHECK(editor.getResources().get<TestStatus>().hp == 8);
+
+		// 巻き戻すとメモリだけのセーブも戻る(覚えた時に無かったセーブは無い・あったセーブは覚えた時の中身)
+		auto& save = SaveData::getInstance();
+		save.setMemoryOnly(true);
+		editor.play();
+		Json noSave = editor.playState();
+		editor.world().resource<TestStatus>().hp = 6;
+		CHECK(save.save(editor.getResources()) && save.exists());
+		editor.world().resource<TestStatus>().hp = 2;
+		Json withSave = editor.playState();
+		CHECK(save.save(editor.getResources()));
+		CHECK(editor.restorePlayState(withSave, error));
+		CHECK(save.memoryState()["save"]["resources"]["TestStatus"]["hp"] == 6);
+		CHECK(editor.getResources().get<TestStatus>().hp == 2);
+		Json old = withSave;
+		old.erase("saves"); // キーの無い状態は空として戻す
+		CHECK(editor.restorePlayState(old, error) && !save.exists());
+		CHECK(editor.restorePlayState(withSave, error) && save.exists());
+		CHECK(editor.restorePlayState(noSave, error));
+		CHECK(!save.exists());
+		// 作り直しで動く initialize が変えても、値もセーブも覚えた時のもの
+		SystemRegistry::getInstance().add<TestInitializeSystem>("TestInitializeSystem");
+		withSave["world"]["systems"].push_back("TestInitializeSystem");
+		CHECK(editor.restorePlayState(withSave, error));
+		CHECK(editor.getResources().get<TestStatus>().hp == 2);
+		CHECK(save.memoryState()["save"]["resources"]["TestStatus"]["hp"] == 6);
+		editor.stop();
+		save.setMemoryOnly(false);
 
 		// 見本の resources.json はゲームのコードの PlayerStatus を書いているので、コードを読まないこのテストでは読めない(値は今のまま)
 		CHECK(!editor.loadResources(error) && error.find("resources.json: unknown resource \"PlayerStatus\"") != std::string::npos);

@@ -329,7 +329,7 @@ public:
 	/// resources.json の間違いはファイル名つきの例外(値は変えず、セーブのファイルにも触らない)
 	SaveLoadResult load(ResourceStore& resources, const std::string& slot = "save");
 	bool exists(const std::string& slot = "save") const;
-	/// slot を消す(はじめから)
+	/// slot を消す(はじめから)。壊れていて名前を変えられていないファイルは、消さずに名前を変えて残す
 	void erase(const std::string& slot = "save");
 	/// 置き場を変える(テスト・--save-dir)
 	void setDir(const std::filesystem::path& dir);
@@ -372,9 +372,9 @@ public:
 - `setMemoryOnly(true)` の間は `save`・`load`・`exists`・`erase` の4つとも本物のファイルを見ない・触らない。始めはセーブが1つも無い状態で(本物のセーブがあっても `exists` は false・`load` は `None`)、その中で `save` した分は `load`・`exists` で見え、`erase` で消える。再現テストの中で「はじめから」を選んでも本物のセーブは消えない
 - 本体: `--record` か `--replay` がある時、最初のシーンを読む前に `setMemoryOnly(true)`。終わりまでそのまま(1回の起動で流す記録は1本)
 - エディタ: ● 記録の間と、再現テスト(流す・基準を作り直す・全部流す)の間。普通の ▶ 再生は本物のファイルを読み書きする(ゲームと同じに、前に遊んだセーブから試せるように)
-  - 始める時: `startRecording`・`startReplay` が、シーンを読み直す `editor->open()` の前に `setMemoryOnly(true)` と `clearMemory()` を呼ぶ(前の再生を `editor->stop()` で止めた後)。`play()` の直前では遅い。`open` が World を作り直して全部の System の `initialize` を動かすので、そこで `exists`・`load` を呼ぶゲーム(タイトルの「つづきから」)が本物のセーブを見てしまい、本体(最初のシーンを読む前)と結果が食い違うため。続けて何本も流す時も、最初から流し直す時も `startReplay` を通るので、1本ごとに空から始まる
+  - 始める時: `startRecording`・`startReplay` が、シーンを読み直す `editor->open()` の前に `setMemoryOnly(true)` と `clearMemory()` を呼ぶ(前の再生を `editor->stop()` で止めた後)。`play()` の直前では遅い。`open` が World を作り直して全部の System の `initialize` を動かすので、そこで `exists`・`load` を呼ぶゲーム(タイトルの「つづきから」)が本物のセーブを見てしまい、本体(最初のシーンを読む前)と結果が食い違うため。Resource も `open` の前に `resources.json` の値へ戻す(`loadResources`)。止めている間に開いた時の `initialize` が本物のセーブを `load` していると、その値が残っていて、本体(起動の時に `resetToInitial()`)と違う値から始まるため。続けて何本も流す時も、最初から流し直す時も `startReplay` を通るので、1本ごとに空から始まる
   - 終える時: 再生そのものを止めた時に `setMemoryOnly(false)`。記録は `finishRecording`、再現テストは `afterReplayFrame` が「再生が止まった」と見て `replayRun` を捨てる所。始められずに戻る所(`startRecording`・`startReplay` の `open` の失敗、`startReplay` の記録の読み込みの失敗)でも false に戻す。再現テストが最後のフレームまで流れた後は一時停止しているだけで、`▶ 再開` で続きを動かせるので、そこではまだ戻さない
-  - 巻き戻し: `SceneEditor::playState()` に `"saves": SaveData::memoryState()` を足し、`restorePlayState` が `restoreMemoryState` で戻す(キーが無い状態は空として戻す)。60フレームごとの覚えにメモリのセーブも入るので、300フレーム目で `save` する記録を100フレーム目へ戻して流し直しても、それより前の `load` は未来のセーブを見ない。確認点の状態の JSON(`checkpointState`)には入れない(既存の基準を変えないため)
+  - 巻き戻し: `SceneEditor::playState()` に `"saves": SaveData::memoryState()` を足し、`restorePlayState` が `restoreMemoryState` で戻す(キーが無い状態は空として戻す)。60フレームごとの覚えにメモリのセーブも入るので、300フレーム目で `save` する記録を100フレーム目へ戻して流し直しても、それより前の `load` は未来のセーブを見ない。World の作り直しで `initialize` が動いて `load`・`save` することがあるので、Resource とメモリのセーブは作り直しの前と後の2回戻す。確認点の状態の JSON(`checkpointState`)には入れない(既存の基準を変えないため)
 
 ### 触るファイル
 

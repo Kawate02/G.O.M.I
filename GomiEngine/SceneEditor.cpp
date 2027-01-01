@@ -3,6 +3,7 @@
 #include "ComponentRegistry.h"
 #include "AnimationClip.h"
 #include "MotionClip.h"
+#include "SaveData.h"
 #include "SpriteAnimationComponent.h"
 #include "RendererComponent.h"
 
@@ -909,7 +910,7 @@ Json SceneEditor::playState()
 {
 	std::vector<Entity> order;
 	Json world = SceneLoader::save(*currentWorld, &order);
-	return { { "world", world }, { "resources", resources.save() }, { "scene", playScene }, { "frame", playFrame }, { "run", currentWorld->runState(order) } };
+	return { { "world", world }, { "resources", resources.save() }, { "scene", playScene }, { "frame", playFrame }, { "run", currentWorld->runState(order) }, { "saves", SaveData::getInstance().memoryState() } };
 }
 
 bool SceneEditor::restorePlayState(const Json& state, std::string& error)
@@ -921,8 +922,13 @@ bool SceneEditor::restorePlayState(const Json& state, std::string& error)
 	}
 	try
 	{
-		if (state.contains("resources")) resources.reset(state.at("resources"), "play state");
+		auto restoreData = [&] {
+			if (state.contains("resources")) resources.reset(state.at("resources"), "play state");
+			SaveData::getInstance().restoreMemoryState(state.value("saves", Json::object()));
+		};
+		restoreData();
 		rebuild(state.at("world"));
+		restoreData(); //作り直しで動く System の initialize が load・save すると、覚えた時の値から変わるため
 		currentWorld->restoreRunState(state.value("run", Json::object()));
 	}
 	catch (const std::exception& e)

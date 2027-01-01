@@ -147,6 +147,10 @@ GomiEditor.exe --world Field --type "30:{CTRL+SHIFT+P}" --type "40:複製" --typ
 
 テストは `ctest --test-dir build -C Debug`。
 
+### セーブの置き場(`--save-dir`)
+
+ゲームのコードが `SaveData::getInstance().save(world.getResources())` を呼ぶと、全部の Resource を `%LOCALAPPDATA%/GOMI/<project.json の name。無ければプロジェクトのフォルダ名>/save.json` に書く(`load` で戻す。形は `GomiEngine/SaveData.h`)。`--save-dir <フォルダ>` で置き場を変えられる(エディタでも)。`--record`・`--replay` と、エディタの ● 記録・再現テストの間は、本物のセーブを読み書きせず、セーブの無い所から始まる。
+
 ### 乱数の種(`--seed`)
 
 普段のプレイ(`--record`・`--replay` の無い起動)の `Random` の種は、起動した時刻から取り、起動時にコンソールへ `seed <番号>` を出す。`--seed N` を付けるとその種で起動し、同じランを作り直せる。ゲームのコードは `Random::startSeed()` で起動時に入れた種を読める(`--replay` は記録の種、`--record` は 1)。
