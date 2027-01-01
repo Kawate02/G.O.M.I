@@ -305,6 +305,22 @@ std::function<void(void* dst, void* src)> assign;
 
 ゲームは「周回で消える型」と「貫通する型」に分けて登録し、周回の頭で消える方だけ `world.getResources().resetToInitial<T>()` で戻す。どちらの型かの印はエンジンに持たない(どれを戻すかはゲームが呼んで決める)。
 
+**後から足す Resource の項目は `omitDefault()` を付ける**(Component と同じ決まり)。Resource の型を1つ登録するだけで、その型を使わないシーンの確認点の状態の JSON にも型が増え、同じプロジェクトの既存の再現テストの基準が全部変わるため。
+
+```cpp
+// GomiEngine/ResourceRegistry.h(ResourceStore)
+/// 確認点の状態の JSON 用。save() と同じ形だが、omitDefault() の項目が resources.json の初期値
+/// (書いていない項目は既定値)のままなら書かず、1つも項目が残らない型は型ごと書かない
+Json saveForCheckpoint();
+```
+
+- 印は今ある `FieldBuilder::omitDefault()`(`FieldInfo::omitDefault`)をそのまま使う。Resource 用の新しい印は足さない
+- 比べる相手は型の既定値ではなく `resources.json` の初期値(`buildInitial()`)。初期値を `resources.json` で直しても(見本の HP など)、その型を使わないシーンの基準が変わらないようにするため。比べるのは項目を JSON にした値どうし
+- 使うのは確認点の状態の JSON を作る2か所(`Game.cpp`・`Editor/EditorApp.cpp` の `checkpointState` に渡す所)だけ。確認点は比べるだけで読み戻さないので、書かない=初期値のまま、で情報は減らない(初期値から動いた歩では書かれ、基準と違えば差になる)
+- `save()` は今のまま全部書く。セーブのファイル・エディタの巻き戻し(`playState`)・元に戻す・ゲームのコードの差し替えは `save()` を使う(読み戻すので、落とすと初期値を直した時に値が変わる)
+- `resources.json` が読めない時は例外にせず全部書く(基準との差として見える側に倒す)
+- `omitDefault()` の無い項目は今までどおりいつも書く(`PlayerStatus` など既存の型の状態の JSON は変わらない)
+
 **実体は作り替えず、中身だけ書き換える**。ゲームの System は `auto& s = world.resource<LoopState>()` を持ったまま、その途中でリセットやロードを呼ぶ。実体を作り替えると `s` が解放済みのメモリを指すため。
 
 - 手順は3つとも同じ。別の所に既定値の実体を作る → そこへ `resources.json` の初期値(と、ロードならセーブの値)を入れる → 間違いが無ければ、今の実体へ `ResourceInfo::assign` で中身を移す。間違いがあれば例外を出し、今の実体には触らない
@@ -379,7 +395,7 @@ public:
 ### 触るファイル
 
 - 足す: `GomiEngine/SaveData.h`・`SaveData.cpp`、`tests/SaveDataTest.cpp`
-- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット・`resetToInitialWith`・`ResourceInfo::assign`・`reset` を中身の書き換えにする)、`Game.cpp`・`DebugOptions.h`・`.cpp`(`--save-dir` の値を持ち `setDir` へ渡す、`--record`・`--replay` で `setMemoryOnly`)、`Editor/EditorApp.cpp`(起動の時に `--save-dir` を `setDir` へ渡す、記録と再現テストで `setMemoryOnly`・`clearMemory`)、`GomiEngine/SceneEditor.cpp`(`playState`・`restorePlayState` にメモリのセーブ)、`Project.h`・`Project.cpp`(`project.json` の `name` を確かめて返す口。今は読む所が無い)、`tests/GameModuleTest.cpp`・`tests/EditorTest.cpp`(検証)、`CMakeLists.txt`
+- 変える: `GomiEngine/ResourceRegistry.h`・`.cpp`(個別リセット・`resetToInitialWith`・`ResourceInfo::assign`・`reset` を中身の書き換えにする・`saveForCheckpoint`)、`Game.cpp`・`DebugOptions.h`・`.cpp`(`--save-dir` の値を持ち `setDir` へ渡す、`--record`・`--replay` で `setMemoryOnly`)、`Editor/EditorApp.cpp`(起動の時に `--save-dir` を `setDir` へ渡す、記録と再現テストで `setMemoryOnly`・`clearMemory`)、`GomiEngine/SceneEditor.cpp`(`playState`・`restorePlayState` にメモリのセーブ)、`Project.h`・`Project.cpp`(`project.json` の `name` を確かめて返す口。今は読む所が無い)、`tests/GameModuleTest.cpp`・`tests/EditorTest.cpp`(検証)、`CMakeLists.txt`
 - 消す: `GomiEngine/AppData.h`・`AppData.cpp`
 
 ### やらないこと
@@ -394,6 +410,9 @@ public:
 ### 検証要項
 
 - 検証: 周回で消える型だけ戻す → その型は `resources.json` の値、貫通する型はそのまま
+- 検証: 全部の項目が `omitDefault()` の型が `resources.json` の初期値のまま → `saveForCheckpoint()` にその型が無い。1項目を変える → その型がその項目だけで出る。`save()` はどちらの時も全項目を書く
+- 検証: `resources.json` に初期値を書いた `omitDefault()` の項目がその値のまま → `saveForCheckpoint()` に出ない(型の既定値とは違っていても)
+- 検証: `omitDefault()` の無い項目だけの型 → `saveForCheckpoint()` と `save()` が同じ
 - 検証: `resources.json` に間違いがある時に個別リセット → ファイル名つきの例外で、値は変わらない
 - 検証: `auto& s = resources.get<T>()` を持ったまま `resetToInitial<T>()` → `&resources.get<T>()` が `&s` と同じで、`s` が初期値になっている(全部を戻す `reset` と `SaveData::load` の後も同じ)
 - 検証: 花を2つ残してセーブ → 起動し直して読む → 同じ場所に2つ
